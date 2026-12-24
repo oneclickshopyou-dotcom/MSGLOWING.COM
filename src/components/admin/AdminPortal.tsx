@@ -92,7 +92,7 @@ import { BatchWaybillModal } from './BatchWaybillModal';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
 import { PWAInstallButton } from '../PWAInstallButton';
 
-const BRAND_LOGO = '/assets/aistudio/icon_c6e90e2b.png';
+const BRAND_LOGO = './assets/aistudio/icon_c6e90e2b.png';
 const DEVELOPER_NAME = 'Prabhahth Sudarsha';
 const DEVELOPER_PHONE_DISPLAY = '071 3422529';
 const DEVELOPER_PHONE_RAW = '0713422529';

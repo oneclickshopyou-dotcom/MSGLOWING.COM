@@ -1,7 +1,7 @@
 export async function registerNotificationSW(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
-    return await navigator.serviceWorker.register('/sw.js');
+    return await navigator.serviceWorker.register('./sw.js');
   } catch {
     return null;
   }
@@ -50,18 +50,18 @@ export async function triggerOrderNotification(title: string, body: string, tag:
 
   try {
     if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+      const reg = await navigator.serviceWorker.getRegistration('./sw.js');
       if (reg && typeof reg.showNotification === 'function') {
         await reg.showNotification(title, {
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          icon: './pwa-192x192.png',
+          badge: './pwa-192x192.png',
           tag,
         });
         return;
       }
     }
-    new Notification(title, { body, icon: '/pwa-192x192.png', tag });
+    new Notification(title, { body, icon: './pwa-192x192.png', tag });
   } catch {
     // Ignore notification display failure in restricted contexts
   }

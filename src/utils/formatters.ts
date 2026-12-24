@@ -76,11 +76,13 @@ export function buildWhatsAppUrl(phone: string, text: string): string {
 
 export function safeUrl(url: string): string {
   const trimmed = (url || '').trim();
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('/src/assets/') ||
-    trimmed.startsWith('/assets/')
-  ) {
+  if (trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) {
+    return `.${trimmed}`;
+  }
+  if (trimmed.startsWith('./src/assets/') || trimmed.startsWith('./assets/')) {
     return trimmed;
   }
   return '';

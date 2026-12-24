@@ -61,7 +61,7 @@ export function PWAInstallButton({
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
-                  src="/pwa-192x192.png"
+                  src="./pwa-192x192.png"
                   alt="MS Glowing app icon"
                   className="w-12 h-12 rounded-xl border border-neutral-200 shrink-0"
                 />

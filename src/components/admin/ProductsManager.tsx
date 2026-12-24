@@ -504,7 +504,7 @@ export function ProductsManager({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-neutral-200 rounded-lg hover:border-neutral-400 cursor-pointer"
                 >
                   <img
-                    src={preset.url}
+                    src={safeUrl(preset.url)}
                     alt={preset.label}
                     className="w-5 h-5 rounded object-cover"
                   />

@@ -1,12 +1,12 @@
-const CACHE_NAME = 'ms-glowing-shell-v3';
+const CACHE_NAME = 'ms-glowing-shell-v4';
 const SHELL_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png',
-  '/assets/aistudio/icon_c6e90e2b.png',
+  './',
+  './index.html',
+  './manifest.json',
+  './pwa-192x192.png',
+  './pwa-512x512.png',
+  './apple-touch-icon.png',
+  './assets/aistudio/icon_c6e90e2b.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,10 +43,10 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => undefined);
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => undefined);
           return res;
         })
-        .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))
+        .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
     );
     return;
   }
@@ -72,16 +72,17 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = new URL('#admin', self.registration.scope).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ('focus' in client) {
-          client.navigate('/#admin');
+          client.navigate(targetUrl);
           return client.focus();
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('/#admin');
+        return self.clients.openWindow(targetUrl);
       }
       return undefined;
     })

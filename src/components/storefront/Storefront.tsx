@@ -23,8 +23,8 @@ import { ProductModal } from './ProductModal';
 import { CartDrawer } from './CartDrawer';
 import { OrderTrackerSection } from './OrderTrackerSection';
 
-const HERO_IMAGE = '/src/assets/images/hero_boutique_editorial_1798095241154.jpg';
-const BRAND_LOGO = '/assets/aistudio/icon_c6e90e2b.png';
+const HERO_IMAGE = './src/assets/images/hero_boutique_editorial_1798095241154.jpg';
+const BRAND_LOGO = './assets/aistudio/icon_c6e90e2b.png';
 const DEVELOPER_NAME = 'Prabhahth Sudarsha';
 const DEVELOPER_PHONE_DISPLAY = '071 3422529';
 const DEVELOPER_PHONE_RAW = '0713422529';
