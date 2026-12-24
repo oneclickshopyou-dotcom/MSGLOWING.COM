@@ -27,13 +27,15 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Build production app
         run: npm run build
 
-      - name: Add .nojekyll file
-        run: touch dist/.nojekyll
+      - name: Preserve custom domain CNAME and add .nojekyll
+        run: |
+          touch dist/.nojekyll
+          if [ -f CNAME ]; then cp CNAME dist/CNAME; fi
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
