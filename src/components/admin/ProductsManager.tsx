@@ -19,6 +19,12 @@ import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
 const QUICK_COLORS = ['Black', 'White', 'Pink', 'Brown', 'Beige', 'Maroon'];
 
 const PRESET_IMAGES = [
+  { label: 'Black Bag (Gallery)', url: 'https://i.postimg.cc/q7N4tRPx/black-Bag.jpg' },
+  { label: 'Black Real (Gallery)', url: 'https://i.postimg.cc/Dzhw8sQm/black-real.jpg' },
+  { label: 'White Bag (Gallery)', url: 'https://i.postimg.cc/Xvr4ZJRx/white-Bag.jpg' },
+  { label: 'White Real (Gallery)', url: 'https://i.postimg.cc/7L4Zf71h/white-real.jpg' },
+  { label: 'Pink Bag (Gallery)', url: 'https://i.postimg.cc/13Cy56jv/pink-Bag.jpg' },
+  { label: 'Pink Real (Gallery)', url: 'https://i.postimg.cc/FKvH7cb5/pink-real.jpg' },
   { label: 'Noir Tote Lifestyle', url: '/src/assets/images/photo_tote_detail_1798095240894.jpg' },
   { label: 'Noir Tote Studio', url: '/src/assets/images/bag_tote_noir_1798092989894.jpg' },
   { label: 'Cognac Crossbody Lifestyle', url: '/src/assets/images/photo_crossbody_detail_1798095241608.jpg' },
