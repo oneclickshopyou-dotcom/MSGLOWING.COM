@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, ShoppingBag, PackageCheck } from 'lucide-react';
-import { Product } from '../../types';
-import { formatRs, getEffectivePrice, hasActiveOffer, safeUrl } from '../../utils/formatters';
+import { Plus, Pencil, Trash2, ShoppingBag, PackageCheck, Palette, Image as ImageIcon } from 'lucide-react';
+import { Product, ProductColorVariant } from '../../types';
+import {
+  formatRs,
+  getColorSwatchHex,
+  getEffectivePrice,
+  hasActiveOffer,
+  safeUrl,
+} from '../../utils/formatters';
 import {
   bulkUpdateStock,
   deleteProduct,
@@ -9,6 +15,8 @@ import {
   seedStarterCatalog,
 } from '../../lib/firestoreService';
 import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
+
+const QUICK_COLORS = ['Black', 'White', 'Pink', 'Brown', 'Beige', 'Maroon'];
 
 const PRESET_IMAGES = [
   { label: 'Noir Tote Lifestyle', url: '/src/assets/images/photo_tote_detail_1798095240894.jpg' },
@@ -48,6 +56,8 @@ export function ProductsManager({
   const [dimensions, setDimensions] = useState('');
   const [strapType, setStrapType] = useState('');
   const [colors, setColors] = useState('');
+  const [colorVariants, setColorVariants] = useState<Array<{ color: string; image: string; stock: string }>>([]);
+  const [activeVariantPresetIdx, setActiveVariantPresetIdx] = useState<number | null>(null);
   const [capacity, setCapacity] = useState('');
   const [price, setPrice] = useState(0);
   const [offerPrice, setOfferPrice] = useState(0);
@@ -66,6 +76,44 @@ export function ProductsManager({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
 
+  const hasVariantStock = colorVariants.some(
+    (v) => v.color.trim().length > 0 && v.stock.trim() !== ''
+  );
+  const summedVariantStock = colorVariants.reduce((sum, v) => {
+    if (!v.color.trim() || v.stock.trim() === '') return sum;
+    const n = Math.max(0, Math.floor(Number(v.stock) || 0));
+    return sum + n;
+  }, 0);
+
+  function addColorVariantRow(presetColor = '') {
+    if (colorVariants.length >= 12) {
+      onNotify('You can add up to 12 colors per product.', 'info');
+      return;
+    }
+    if (
+      presetColor &&
+      colorVariants.some((v) => v.color.trim().toLowerCase() === presetColor.toLowerCase())
+    ) {
+      return;
+    }
+    setColorVariants((prev) => [...prev, { color: presetColor, image: '', stock: '' }]);
+  }
+
+  function updateColorVariantRow(
+    idx: number,
+    patch: Partial<{ color: string; image: string; stock: string }>
+  ) {
+    setColorVariants((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
+  }
+
+  function removeColorVariantRow(idx: number) {
+    setColorVariants((prev) => prev.filter((_, i) => i !== idx));
+    if (activeVariantPresetIdx === idx) setActiveVariantPresetIdx(null);
+    else if (activeVariantPresetIdx !== null && activeVariantPresetIdx > idx) {
+      setActiveVariantPresetIdx(activeVariantPresetIdx - 1);
+    }
+  }
+
   function resetForm() {
     setEditingId(null);
     setName('');
@@ -76,6 +124,8 @@ export function ProductsManager({
     setDimensions('');
     setStrapType('');
     setColors('');
+    setColorVariants([]);
+    setActiveVariantPresetIdx(null);
     setCapacity('');
     setPrice(0);
     setOfferPrice(0);
@@ -100,6 +150,14 @@ export function ProductsManager({
     setDimensions(p.dimensions || '');
     setStrapType(p.strapType || '');
     setColors(p.colors || '');
+    setColorVariants(
+      (p.colorVariants || []).map((v) => ({
+        color: v.color,
+        image: v.image || '',
+        stock: typeof v.stock === 'number' ? String(v.stock) : '',
+      }))
+    );
+    setActiveVariantPresetIdx(null);
     setCapacity(p.capacity || '');
     setPrice(p.price);
     setOfferPrice(p.offerPrice || 0);
@@ -131,6 +189,31 @@ export function ProductsManager({
       onNotify('Enter a valid retail price.', 'error');
       return;
     }
+
+    const preparedVariants: ProductColorVariant[] = colorVariants
+      .map((v) => {
+        const cleanColor = v.color.trim().slice(0, 40);
+        if (!cleanColor) return null;
+        const cleanImg = v.image.trim();
+        const hasStock = v.stock.trim() !== '';
+        const parsedStock = hasStock ? Math.max(0, Math.floor(Number(v.stock) || 0)) : undefined;
+        const variant: ProductColorVariant = {
+          color: cleanColor,
+          image: cleanImg,
+          ...(parsedStock !== undefined ? { stock: parsedStock } : {}),
+        };
+        return variant;
+      })
+      .filter((v): v is ProductColorVariant => v !== null)
+      .slice(0, 12);
+
+    const effectiveColors =
+      preparedVariants.length > 0
+        ? preparedVariants.map((v) => v.color).join(', ').slice(0, 160)
+        : colors;
+
+    const effectiveStock = hasVariantStock ? summedVariantStock : stock;
+
     setSaving(true);
     try {
       await saveProduct({
@@ -142,12 +225,13 @@ export function ProductsManager({
         material,
         dimensions,
         strapType,
-        colors,
+        colors: effectiveColors,
+        colorVariants: preparedVariants,
         capacity,
         price,
         offerPrice,
         cost,
-        stock,
+        stock: effectiveStock,
         lowStockThreshold,
         images: [img1, img2, img3],
         active,
@@ -358,10 +442,18 @@ export function ProductsManager({
               <input
                 type="text"
                 maxLength={160}
-                value={colors}
+                value={
+                  colorVariants.length > 0
+                    ? colorVariants
+                        .map((v) => v.color.trim())
+                        .filter(Boolean)
+                        .join(', ')
+                    : colors
+                }
+                disabled={colorVariants.length > 0}
                 onChange={(e) => setColors(e.target.value)}
                 placeholder="e.g. Obsidian Black, Espresso"
-                className="w-full px-3 py-2 text-xs bg-white border border-neutral-300 rounded-lg"
+                className="w-full px-3 py-2 text-xs bg-white border border-neutral-300 rounded-lg disabled:bg-neutral-100 disabled:text-neutral-500"
               />
             </div>
             <div className="sm:col-span-2">
@@ -377,6 +469,173 @@ export function ProductsManager({
                 className="w-full px-3 py-2 text-xs bg-white border border-neutral-300 rounded-lg"
               />
             </div>
+          </div>
+
+          {/* Color Variants Builder (Same Price) */}
+          <div className="p-4 rounded-xl bg-white border border-neutral-200 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <h4 className="text-xs font-semibold text-neutral-900 flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-[#9a7420]" />
+                  <span>Color Options (Same Price)</span>
+                </h4>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  Add multiple colors for this bag under one price. Customers can tap each color to see its photo and select it when ordering.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => addColorVariantRow('')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Color</span>
+              </button>
+            </div>
+
+            {/* Quick-add color chips */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-neutral-400 mr-0.5">Quick add:</span>
+              {QUICK_COLORS.map((c) => {
+                const alreadyAdded = colorVariants.some(
+                  (v) => v.color.trim().toLowerCase() === c.toLowerCase()
+                );
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={alreadyAdded}
+                    onClick={() => addColorVariantRow(c)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-lg border border-neutral-200 bg-[#faf8f5] hover:border-neutral-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0"
+                      style={{ backgroundColor: getColorSwatchHex(c) }}
+                      aria-hidden="true"
+                    />
+                    <span>+ {c}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {colorVariants.length > 0 && (
+              <div className="space-y-2.5 pt-1">
+                {colorVariants.map((variant, idx) => {
+                  const previewUrl = safeUrl(variant.image || '');
+                  const pickerOpen = activeVariantPresetIdx === idx;
+                  return (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-lg bg-[#faf8f5] border border-neutral-200 space-y-2"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                        <div className="sm:col-span-3 flex items-center gap-2">
+                          <span
+                            className="w-5 h-5 rounded-full border border-black/20 shrink-0 shadow-xs"
+                            style={{ backgroundColor: getColorSwatchHex(variant.color) }}
+                            aria-hidden="true"
+                          />
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={variant.color}
+                            onChange={(e) => updateColorVariantRow(idx, { color: e.target.value })}
+                            placeholder="Color (e.g. Black)"
+                            aria-label={`Color name row ${idx + 1}`}
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-neutral-300 rounded-lg"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-6 flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-md bg-[#efeae0] border border-neutral-200 overflow-hidden shrink-0 flex items-center justify-center">
+                            {previewUrl ? (
+                              <img
+                                src={previewUrl}
+                                alt={variant.color || `Color ${idx + 1}`}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ImageIcon className="w-3.5 h-3.5 text-neutral-400" />
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={variant.image}
+                            onChange={(e) => updateColorVariantRow(idx, { image: e.target.value })}
+                            placeholder="Color photo URL (optional — https://...)"
+                            aria-label={`Photo URL for color ${idx + 1}`}
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-neutral-300 rounded-lg"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setActiveVariantPresetIdx(pickerOpen ? null : idx)}
+                            title="Pick built-in photo"
+                            className={`px-2 py-1.5 text-[11px] font-medium border rounded-lg cursor-pointer whitespace-nowrap shrink-0 ${
+                              pickerOpen
+                                ? 'bg-neutral-900 text-white border-neutral-900'
+                                : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'
+                            }`}
+                          >
+                            Pick
+                          </button>
+                        </div>
+
+                        <div className="sm:col-span-3 flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100000}
+                            value={variant.stock}
+                            onChange={(e) => updateColorVariantRow(idx, { stock: e.target.value })}
+                            placeholder="Stock (opt.)"
+                            aria-label={`Stock for color ${idx + 1}`}
+                            className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-neutral-300 rounded-lg"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeColorVariantRow(idx)}
+                            aria-label={`Remove color ${variant.color || idx + 1}`}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {pickerOpen && (
+                        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-neutral-200/80">
+                          {PRESET_IMAGES.map((preset) => (
+                            <button
+                              key={preset.url}
+                              type="button"
+                              onClick={() => {
+                                updateColorVariantRow(idx, { image: preset.url });
+                                setActiveVariantPresetIdx(null);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] bg-white border border-neutral-200 rounded-lg hover:border-neutral-400 cursor-pointer"
+                            >
+                              <img
+                                src={safeUrl(preset.url)}
+                                alt={preset.label}
+                                className="w-4 h-4 rounded object-cover"
+                              />
+                              <span>{preset.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {hasVariantStock && (
+                  <p className="text-[11px] text-emerald-700 font-medium">
+                    Total stock will automatically be saved as {summedVariantStock} (sum of color stocks).
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
@@ -426,13 +685,16 @@ export function ProductsManager({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-neutral-600 mb-1">Stock</label>
+              <label className="block text-xs font-medium text-neutral-600 mb-1">
+                {hasVariantStock ? 'Stock (Auto)' : 'Stock'}
+              </label>
               <input
                 type="number"
                 min={0}
-                value={stock}
+                disabled={hasVariantStock}
+                value={hasVariantStock ? summedVariantStock : stock}
                 onChange={(e) => setStock(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full px-3 py-2 text-sm tabular-nums border border-neutral-300 rounded-lg"
+                className="w-full px-3 py-2 text-sm tabular-nums border border-neutral-300 rounded-lg disabled:bg-neutral-100 disabled:text-neutral-500"
               />
             </div>
             <div>
@@ -667,11 +929,34 @@ export function ProductsManager({
                           </div>
                           <div className="min-w-0">
                             <p className="font-medium text-neutral-900 truncate">{p.name}</p>
-                            <p className="text-xs text-neutral-400 truncate">
-                              {p.sku && <span className="font-mono">{p.sku}</span>}
-                              {p.sku && (p.colors || p.material) ? ' · ' : ''}
-                              {p.colors || p.material || ''}
-                            </p>
+                            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                              <p className="text-xs text-neutral-400 truncate">
+                                {p.sku && <span className="font-mono">{p.sku}</span>}
+                                {p.sku && (p.colors || p.material) ? ' · ' : ''}
+                                {p.colors || p.material || ''}
+                              </p>
+                              {p.colorVariants && p.colorVariants.length > 0 && (
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  {p.colorVariants.slice(0, 6).map((cv) => (
+                                    <span
+                                      key={cv.color}
+                                      title={
+                                        typeof cv.stock === 'number'
+                                          ? `${cv.color} (${cv.stock} in stock)`
+                                          : cv.color
+                                      }
+                                      className="w-3 h-3 rounded-full border border-black/20"
+                                      style={{ backgroundColor: getColorSwatchHex(cv.color) }}
+                                    />
+                                  ))}
+                                  {p.colorVariants.length > 6 && (
+                                    <span className="text-[10px] text-neutral-400">
+                                      +{p.colorVariants.length - 6}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>

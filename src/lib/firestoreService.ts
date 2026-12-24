@@ -29,6 +29,7 @@ import {
   OrderStatus,
   OrderTracking,
   Product,
+  ProductColorVariant,
   StaffRole,
   StaffRoleType,
   StorefrontSettings,
@@ -39,8 +40,8 @@ import {
   emailToKey,
   generateCustomerOrderNumber,
   normalizeSriLankaPhone,
+  normalizeStoredUrl,
   phoneToKey,
-  safeUrl,
   slugify,
 } from '../utils/formatters';
 
@@ -323,6 +324,7 @@ export interface SaveProductInput {
   dimensions?: string;
   strapType?: string;
   colors?: string;
+  colorVariants?: ProductColorVariant[];
   capacity?: string;
   price: number;
   offerPrice: number;
@@ -336,9 +338,35 @@ export interface SaveProductInput {
 
 export async function saveProduct(input: SaveProductInput): Promise<string> {
   const cleanImages = input.images
-    .map((u) => safeUrl(u))
+    .map((u) => normalizeStoredUrl(u))
     .filter(Boolean)
     .slice(0, 3);
+
+  const cleanVariants: ProductColorVariant[] = (input.colorVariants || [])
+    .map((v) => {
+      const color = (v.color || '').trim().slice(0, 40);
+      if (!color) return null;
+      const image = v.image ? normalizeStoredUrl(v.image) : '';
+      const hasStock = typeof v.stock === 'number' && Number.isFinite(v.stock);
+      const variant: ProductColorVariant = {
+        color,
+        image,
+        ...(hasStock ? { stock: Math.max(0, Math.min(100000, Math.floor(v.stock as number))) } : {}),
+      };
+      return variant;
+    })
+    .filter((v): v is ProductColorVariant => v !== null)
+    .slice(0, 12);
+
+  const hasVariantStock = cleanVariants.some((v) => typeof v.stock === 'number');
+  const effectiveStock = hasVariantStock
+    ? cleanVariants.reduce((sum, v) => sum + (typeof v.stock === 'number' ? v.stock : 0), 0)
+    : Math.max(0, Math.floor(Number(input.stock) || 0));
+
+  const effectiveColors =
+    cleanVariants.length > 0
+      ? cleanVariants.map((v) => v.color).join(', ').slice(0, 160)
+      : (input.colors || '').trim().slice(0, 160);
 
   const productData = {
     name: input.name.trim().slice(0, 120),
@@ -349,11 +377,12 @@ export async function saveProduct(input: SaveProductInput): Promise<string> {
     material: (input.material || '').trim().slice(0, 120),
     dimensions: (input.dimensions || '').trim().slice(0, 120),
     strapType: (input.strapType || '').trim().slice(0, 120),
-    colors: (input.colors || '').trim().slice(0, 160),
+    colors: effectiveColors,
+    colorVariants: cleanVariants,
     capacity: (input.capacity || '').trim().slice(0, 160),
     price: Math.max(0, Number(input.price) || 0),
     offerPrice: Math.max(0, Number(input.offerPrice) || 0),
-    stock: Math.max(0, Math.floor(Number(input.stock) || 0)),
+    stock: effectiveStock,
     lowStockThreshold: Math.max(0, Math.floor(Number(input.lowStockThreshold) || 3)),
     images: cleanImages,
     active: Boolean(input.active),

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, Minus, Plus, ShoppingBag, MessageCircle } from 'lucide-react';
-import { Product } from '../../types';
+import { Product, ProductColorVariant } from '../../types';
 import {
   formatRs,
+  getColorSwatchHex,
   getEffectivePrice,
   hasActiveOffer,
   safeUrl,
@@ -11,16 +12,18 @@ import { WhatsAppOrderForm } from './WhatsAppOrderForm';
 
 interface ProductModalProps {
   product: Product | null;
+  initialColor?: string;
   shopName: string;
   whatsappNumber: string;
   deliveryFee: number;
   onClose: () => void;
-  onAddToCart: (product: Product, qty: number) => void;
+  onAddToCart: (product: Product, qty: number, color?: string, imageOverride?: string) => void;
   onNotify: (text: string, tone: 'success' | 'error' | 'info') => void;
 }
 
 export function ProductModal({
   product,
+  initialColor,
   shopName,
   whatsappNumber,
   deliveryFee,
@@ -33,28 +36,56 @@ export function ProductModal({
   const [selectedColor, setSelectedColor] = useState('');
   const [waFormOpen, setWaFormOpen] = useState(false);
 
-  const colorOptions = useMemo(() => {
-    if (!product?.colors) return [];
+  const colorChoices: ProductColorVariant[] = useMemo(() => {
+    if (!product) return [];
+    if (product.colorVariants && product.colorVariants.length > 0) {
+      return product.colorVariants;
+    }
+    if (!product.colors) return [];
     return product.colors
       .split(',')
       .map((c) => c.trim())
-      .filter(Boolean);
-  }, [product?.colors]);
+      .filter(Boolean)
+      .map((c) => ({ color: c, image: '' }));
+  }, [product]);
+
+  const galleryImages = useMemo(() => {
+    if (!product) return [];
+    const list: string[] = [];
+    for (const v of product.colorVariants || []) {
+      const url = safeUrl(v.image);
+      if (url && !list.includes(url)) list.push(url);
+    }
+    for (const img of product.images || []) {
+      const url = safeUrl(img);
+      if (url && !list.includes(url)) list.push(url);
+    }
+    return list;
+  }, [product]);
 
   useEffect(() => {
-    setSelectedIdx(0);
+    if (!product) return;
+    const matched = initialColor
+      ? colorChoices.find((c) => c.color.toLowerCase() === initialColor.toLowerCase())
+      : undefined;
+    const startingChoice = matched || colorChoices[0];
+    setSelectedColor(startingChoice?.color || '');
+    const startUrl = safeUrl(startingChoice?.image || '');
+    const startIdx = startUrl ? galleryImages.indexOf(startUrl) : -1;
+    setSelectedIdx(startIdx >= 0 ? startIdx : 0);
     setQty(1);
-    setSelectedColor(colorOptions[0] || '');
     setWaFormOpen(false);
-  }, [product?.id, colorOptions]);
+  }, [product?.id, initialColor, colorChoices, galleryImages]);
 
   if (!product) return null;
 
-  const images = (product.images || []).map(safeUrl).filter(Boolean);
-  const activeImg = images[selectedIdx] || '';
+  const activeImg = galleryImages[selectedIdx] || '';
+  const activeVariant = colorChoices.find((c) => c.color === selectedColor);
+  const availableStock =
+    typeof activeVariant?.stock === 'number' ? activeVariant.stock : product.stock;
   const priceNow = getEffectivePrice(product);
   const onSale = hasActiveOffer(product);
-  const outOfStock = product.stock <= 0;
+  const outOfStock = availableStock <= 0;
 
   const specs = [
     { label: 'Material', value: product.material },
@@ -100,14 +131,18 @@ export function ProductModal({
                   <ShoppingBag className="w-16 h-16 text-neutral-400" strokeWidth={1.25} />
                 )}
               </div>
-              {images.length > 1 && (
-                <div className="flex gap-2.5 mt-4 justify-center">
-                  {images.map((src, idx) => (
+              {galleryImages.length > 1 && (
+                <div className="flex flex-wrap gap-2.5 mt-4 justify-center">
+                  {galleryImages.map((src, idx) => (
                     <button
                       key={src + idx}
                       type="button"
-                      onClick={() => setSelectedIdx(idx)}
-                      className={`w-16 h-16 rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                      onClick={() => {
+                        setSelectedIdx(idx);
+                        const matchVar = colorChoices.find((c) => safeUrl(c.image) === src);
+                        if (matchVar) setSelectedColor(matchVar.color);
+                      }}
+                      className={`w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
                         idx === selectedIdx
                           ? 'border-[#121110] ring-1 ring-[#c9a24b]'
                           : 'border-transparent opacity-65 hover:opacity-100'
@@ -159,7 +194,7 @@ export function ProductModal({
                       outOfStock ? 'text-rose-700' : 'text-emerald-700'
                     }`}
                   >
-                    {outOfStock ? 'Sold out' : `${product.stock} available`}
+                    {outOfStock ? 'Sold out' : `${availableStock} available`}
                   </span>
                 </div>
 
@@ -169,29 +204,50 @@ export function ProductModal({
                 </p>
 
                 {/* Color Selection */}
-                {colorOptions.length > 0 && (
+                {colorChoices.length > 0 && (
                   <div className="mb-5">
                     <p className="text-xs font-medium text-neutral-700 mb-2">
                       Color:{' '}
                       <span className="text-[#121110] font-semibold">
-                        {selectedColor || colorOptions[0]}
+                        {selectedColor || colorChoices[0]?.color}
                       </span>
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      {colorOptions.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          onClick={() => setSelectedColor(color)}
-                          className={`px-3 py-1.5 text-xs rounded-lg border transition-colors cursor-pointer ${
-                            selectedColor === color
-                              ? 'bg-[#121110] text-[#f6f1e7] border-[#121110]'
-                              : 'bg-white text-neutral-700 border-[#d9d0c1] hover:border-[#9a7420]'
-                          }`}
-                        >
-                          {color}
-                        </button>
-                      ))}
+                      {colorChoices.map((choice) => {
+                        const isSelected = selectedColor === choice.color;
+                        const choiceOut = typeof choice.stock === 'number' && choice.stock <= 0;
+                        return (
+                          <button
+                            key={choice.color}
+                            type="button"
+                            onClick={() => {
+                              setSelectedColor(choice.color);
+                              const choiceImg = safeUrl(choice.image);
+                              if (choiceImg) {
+                                const found = galleryImages.indexOf(choiceImg);
+                                if (found >= 0) setSelectedIdx(found);
+                              }
+                              if (typeof choice.stock === 'number' && choice.stock > 0) {
+                                setQty((q) => Math.min(q, choice.stock!));
+                              } else {
+                                setQty(1);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#121110] text-[#f6f1e7] border-[#121110]'
+                                : 'bg-white text-neutral-700 border-[#d9d0c1] hover:border-[#9a7420]'
+                            } ${choiceOut ? 'opacity-60' : ''}`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/20 shrink-0"
+                              style={{ backgroundColor: getColorSwatchHex(choice.color) }}
+                              aria-hidden="true"
+                            />
+                            <span className={choiceOut ? 'line-through' : ''}>{choice.color}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -238,7 +294,7 @@ export function ProductModal({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setQty((q) => Math.min(product.stock, q + 1))}
+                        onClick={() => setQty((q) => Math.min(availableStock, q + 1))}
                         aria-label="Increase quantity"
                         className="w-10 h-10 flex items-center justify-center text-neutral-700 hover:bg-neutral-100 rounded-r-lg cursor-pointer"
                       >
@@ -252,7 +308,12 @@ export function ProductModal({
                   type="button"
                   disabled={outOfStock}
                   onClick={() => {
-                    onAddToCart(product, qty);
+                    onAddToCart(
+                      product,
+                      qty,
+                      selectedColor || undefined,
+                      safeUrl(activeVariant?.image || '') || activeImg || undefined
+                    );
                     onClose();
                   }}
                   className="w-full py-3.5 px-6 bg-[#121110] text-[#f6f1e7] text-sm font-medium rounded-lg hover:bg-[#26231f] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"

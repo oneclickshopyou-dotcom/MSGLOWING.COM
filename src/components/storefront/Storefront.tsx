@@ -13,6 +13,8 @@ import { CartItem, Product, StorefrontSettings } from '../../types';
 import {
   buildWhatsAppUrl,
   formatRs,
+  getCartItemKey,
+  getColorSwatchHex,
   getEffectivePrice,
   hasActiveOffer,
   safeUrl,
@@ -47,6 +49,8 @@ export function Storefront({
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedInitialColor, setSelectedInitialColor] = useState<string>('');
+  const [cardActiveColor, setCardActiveColor] = useState<Record<string, string>>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -135,16 +139,26 @@ export function Storefront({
 
   const totalBagCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
-  function addToCart(product: Product, qty: number) {
+  function addToCart(product: Product, qty: number, color?: string, imageOverride?: string) {
+    const cleanColor = color?.trim() || undefined;
+    const variant = cleanColor
+      ? (product.colorVariants || []).find(
+          (v) => v.color.trim().toLowerCase() === cleanColor.toLowerCase()
+        )
+      : undefined;
+    const maxStock =
+      typeof variant?.stock === 'number' ? variant.stock : product.stock;
+    const itemKey = getCartItemKey({ productId: product.id, color: cleanColor });
+
     setCart((prev) => {
-      const existing = prev.find((i) => i.productId === product.id);
+      const existing = prev.find((i) => getCartItemKey(i) === itemKey);
       const effectivePrice = getEffectivePrice(product);
-      const image = safeUrl(product.images?.[0] || '');
+      const image = imageOverride || safeUrl(variant?.image || product.images?.[0] || '');
       if (existing) {
-        const nextQty = Math.min(product.stock, existing.qty + qty);
+        const nextQty = Math.min(maxStock, existing.qty + qty);
         return prev.map((i) =>
-          i.productId === product.id
-            ? { ...i, qty: nextQty, price: effectivePrice, maxStock: product.stock }
+          getCartItemKey(i) === itemKey
+            ? { ...i, qty: nextQty, price: effectivePrice, maxStock, image }
             : i
         );
       }
@@ -153,29 +167,33 @@ export function Storefront({
         {
           productId: product.id,
           name: product.name,
+          ...(cleanColor ? { color: cleanColor } : {}),
           price: effectivePrice,
           image,
-          qty: Math.min(product.stock, qty),
-          maxStock: product.stock,
+          qty: Math.min(maxStock, qty),
+          maxStock,
         },
       ];
     });
-    onNotify(`${product.name} added to your bag.`, 'success');
+    onNotify(
+      `${product.name}${cleanColor ? ` (${cleanColor})` : ''} added to your bag.`,
+      'success'
+    );
     setCartOpen(true);
   }
 
-  function updateQty(productId: string, nextQty: number) {
+  function updateQty(cartKey: string, nextQty: number) {
     if (nextQty <= 0) {
-      setCart((prev) => prev.filter((i) => i.productId !== productId));
+      setCart((prev) => prev.filter((i) => getCartItemKey(i) !== cartKey));
       return;
     }
     setCart((prev) =>
-      prev.map((i) => (i.productId === productId ? { ...i, qty: nextQty } : i))
+      prev.map((i) => (getCartItemKey(i) === cartKey ? { ...i, qty: nextQty } : i))
     );
   }
 
-  function removeItem(productId: string) {
-    setCart((prev) => prev.filter((i) => i.productId !== productId));
+  function removeItem(cartKey: string) {
+    setCart((prev) => prev.filter((i) => getCartItemKey(i) !== cartKey));
   }
 
   const navLinks = [
@@ -442,8 +460,14 @@ export function Storefront({
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-10 lg:gap-x-7 lg:gap-y-12">
               {filteredProducts.map((product) => {
-                const imgPrimary = safeUrl(product.images?.[0] || '');
-                const imgSecondary = safeUrl(product.images?.[1] || '');
+                const variants = product.colorVariants || [];
+                const activeColorName = cardActiveColor[product.id] || '';
+                const activeVariant = activeColorName
+                  ? variants.find((v) => v.color === activeColorName)
+                  : undefined;
+                const variantImg = safeUrl(activeVariant?.image || '');
+                const imgPrimary = variantImg || safeUrl(product.images?.[0] || '');
+                const imgSecondary = variantImg ? '' : safeUrl(product.images?.[1] || '');
                 const onSale = hasActiveOffer(product);
                 const priceNow = getEffectivePrice(product);
                 const outOfStock = product.stock <= 0;
@@ -451,7 +475,10 @@ export function Storefront({
                 return (
                   <article
                     key={product.id}
-                    onClick={() => setSelectedProduct(product)}
+                    onClick={() => {
+                      setSelectedInitialColor(activeColorName);
+                      setSelectedProduct(product);
+                    }}
                     className="group cursor-pointer flex flex-col bg-white rounded-2xl border border-[#ebe4d7] p-2 sm:p-2.5 hover:border-[#c9a24b]/60 hover:shadow-md transition-all"
                   >
                     <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#efeae0] relative mb-2.5 sm:mb-3.5">
@@ -459,7 +486,11 @@ export function Storefront({
                         <>
                           <img
                             src={imgPrimary}
-                            alt={product.name}
+                            alt={
+                              activeColorName
+                                ? `${product.name} - ${activeColorName}`
+                                : product.name
+                            }
                             referrerPolicy="no-referrer"
                             loading="lazy"
                             className={`w-full h-full object-cover transition-all duration-500 ${
@@ -504,10 +535,53 @@ export function Storefront({
                         {product.name}
                       </h3>
 
-                      {(product.colors || product.material) && (
-                        <p className="text-[11px] sm:text-xs text-neutral-500 line-clamp-1 mt-0.5">
-                          {product.colors || product.material}
-                        </p>
+                      {variants.length > 0 ? (
+                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                          {variants.slice(0, 6).map((v) => {
+                            const isSelected = activeColorName
+                              ? activeColorName === v.color
+                              : variants[0]?.color === v.color && !activeColorName;
+                            return (
+                              <button
+                                key={v.color}
+                                type="button"
+                                title={
+                                  typeof v.stock === 'number'
+                                    ? `${v.color} (${v.stock > 0 ? `${v.stock} left` : 'Sold out'})`
+                                    : v.color
+                                }
+                                aria-label={`Preview ${product.name} in ${v.color}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCardActiveColor((prev) => ({
+                                    ...prev,
+                                    [product.id]: v.color,
+                                  }));
+                                }}
+                                className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${
+                                  isSelected
+                                    ? 'border-[#121110] ring-2 ring-[#c9a24b]/60 scale-110'
+                                    : 'border-black/20 hover:scale-110'
+                                }`}
+                                style={{ backgroundColor: getColorSwatchHex(v.color) }}
+                              />
+                            );
+                          })}
+                          {variants.length > 6 && (
+                            <span className="text-[10px] text-neutral-400">
+                              +{variants.length - 6}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-neutral-500 ml-0.5 truncate">
+                            {variants.length} {variants.length === 1 ? 'color' : 'colors'}
+                          </span>
+                        </div>
+                      ) : (
+                        (product.colors || product.material) && (
+                          <p className="text-[11px] sm:text-xs text-neutral-500 line-clamp-1 mt-0.5">
+                            {product.colors || product.material}
+                          </p>
+                        )
                       )}
 
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums mt-auto pt-2.5 border-t border-[#f2ece0]">
@@ -707,10 +781,14 @@ export function Storefront({
 
       <ProductModal
         product={selectedProduct}
+        initialColor={selectedInitialColor}
         shopName={settings.shopName}
         whatsappNumber={settings.whatsappNumber}
         deliveryFee={settings.defaultDeliveryFee}
-        onClose={() => setSelectedProduct(null)}
+        onClose={() => {
+          setSelectedProduct(null);
+          setSelectedInitialColor('');
+        }}
         onAddToCart={addToCart}
         onNotify={onNotify}
       />

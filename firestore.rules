@@ -68,6 +68,21 @@ service cloud.firestore {
       );
     }
 
+    function isValidColorVariant(v) {
+      return v is map &&
+        v.keys().hasAll(['color', 'image']) &&
+        v.keys().hasOnly(['color', 'image', 'stock']) &&
+        v.color is string && v.color.size() >= 1 && v.color.size() <= 40 &&
+        (v.image == '' || isSafeUrl(v.image)) &&
+        (!('stock' in v) || (v.stock is int && v.stock >= 0 && v.stock <= 100000));
+    }
+
+    function isValidColorVariants(variants) {
+      return variants is list && variants.size() <= 12 && (
+        variants.size() == 0 || isValidColorVariant(variants[0])
+      );
+    }
+
     function isValidOrderStatus(s) {
       return s in ['customer_order', 'pending', 'ready', 'dispatched', 'completed', 'returned', 'cancelled'];
     }
@@ -81,7 +96,7 @@ service cloud.firestore {
         ]) &&
         d.keys().hasOnly([
           'name', 'slug', 'category', 'description', 'sku',
-          'material', 'dimensions', 'strapType', 'colors', 'capacity',
+          'material', 'dimensions', 'strapType', 'colors', 'colorVariants', 'capacity',
           'price', 'offerPrice', 'stock', 'lowStockThreshold',
           'images', 'active', 'featured', 'createdAt', 'updatedAt'
         ]) &&
@@ -94,6 +109,7 @@ service cloud.firestore {
         (!('dimensions' in d) || (d.dimensions is string && d.dimensions.size() <= 120)) &&
         (!('strapType' in d) || (d.strapType is string && d.strapType.size() <= 120)) &&
         (!('colors' in d) || (d.colors is string && d.colors.size() <= 160)) &&
+        (!('colorVariants' in d) || isValidColorVariants(d.colorVariants)) &&
         (!('capacity' in d) || (d.capacity is string && d.capacity.size() <= 160)) &&
         d.price is number && d.price >= 0 && d.price <= 10000000 &&
         (!('offerPrice' in d) || (d.offerPrice is number && d.offerPrice >= 0 && d.offerPrice <= 10000000)) &&

@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { X, Minus, Plus, Trash2, CheckCircle2, MessageCircle, ShoppingBag } from 'lucide-react';
 import { CartItem, SRI_LANKA_DISTRICTS, StorefrontSettings } from '../../types';
-import { buildWhatsAppUrl, formatRs, normalizeSriLankaPhone } from '../../utils/formatters';
+import {
+  buildWhatsAppUrl,
+  formatRs,
+  getCartItemKey,
+  getColorSwatchHex,
+  normalizeSriLankaPhone,
+} from '../../utils/formatters';
 import { placeCustomerOrder } from '../../lib/firestoreService';
 import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
 import { WhatsAppOrderForm } from './WhatsAppOrderForm';
@@ -12,8 +18,8 @@ interface CartDrawerProps {
   cart: CartItem[];
   settings: StorefrontSettings;
   onClose: () => void;
-  onUpdateQty: (productId: string, qty: number) => void;
-  onRemoveItem: (productId: string) => void;
+  onUpdateQty: (cartKey: string, qty: number) => void;
+  onRemoveItem: (cartKey: string) => void;
   onClearCart: () => void;
   onNotify: (text: string, tone: 'success' | 'error' | 'info') => void;
 }
@@ -80,7 +86,7 @@ export function CartDrawer({
         deliveryFee,
         items: cart.map((item) => ({
           productId: item.productId,
-          name: item.name,
+          name: item.color ? `${item.name} (${item.color})` : item.name,
           qty: item.qty,
           unitPrice: item.price,
           unitCost: 0,
@@ -157,11 +163,12 @@ export function CartDrawer({
                 </div>
                 {confirmed.items.map((item) => (
                   <div
-                    key={item.productId}
+                    key={getCartItemKey(item)}
                     className="flex justify-between text-sm text-neutral-800 pt-1 border-t border-neutral-200/70"
                   >
                     <span className="truncate pr-3">
                       {item.qty}x {item.name}
+                      {item.color ? ` (${item.color})` : ''}
                     </span>
                     <span className="tabular-nums font-medium shrink-0">
                       {formatRs(item.price * item.qty)}
@@ -216,64 +223,77 @@ export function CartDrawer({
             <form id="cod-checkout-form" onSubmit={handleSubmit} className="space-y-6">
               {/* Items */}
               <div className="divide-y divide-neutral-200 border-b border-neutral-200">
-                {cart.map((item) => (
-                  <div key={item.productId} className="flex gap-3 py-3.5 items-center">
-                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#f2efea] shrink-0 flex items-center justify-center">
-                      {item.image ? (
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <ShoppingBag className="w-6 h-6 text-neutral-400" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-neutral-900 truncate">{item.name}</p>
-                      <p className="text-xs text-neutral-500 tabular-nums mt-0.5">
-                        {formatRs(item.price)} each
-                      </p>
-                      <div className="inline-flex items-center gap-1 mt-2 border border-neutral-200 rounded-md">
+                {cart.map((item) => {
+                  const itemKey = getCartItemKey(item);
+                  return (
+                    <div key={itemKey} className="flex gap-3 py-3.5 items-center">
+                      <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#f2efea] shrink-0 flex items-center justify-center">
+                        {item.image ? (
+                          <img
+                            src={item.image}
+                            alt={item.color ? `${item.name} - ${item.color}` : item.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <ShoppingBag className="w-6 h-6 text-neutral-400" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-neutral-900 truncate">{item.name}</p>
+                        {item.color && (
+                          <p className="text-[11px] text-neutral-600 flex items-center gap-1.5 mt-0.5">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                              style={{ backgroundColor: getColorSwatchHex(item.color) }}
+                              aria-hidden="true"
+                            />
+                            <span>{item.color}</span>
+                          </p>
+                        )}
+                        <p className="text-xs text-neutral-500 tabular-nums mt-0.5">
+                          {formatRs(item.price)} each
+                        </p>
+                        <div className="inline-flex items-center gap-1 mt-2 border border-neutral-200 rounded-md">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateQty(itemKey, item.qty - 1)}
+                            aria-label={`Decrease quantity for ${item.name}`}
+                            className="w-7 h-7 flex items-center justify-center text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-6 text-center text-xs font-semibold tabular-nums">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateQty(itemKey, Math.min(item.maxStock, item.qty + 1))
+                            }
+                            aria-label={`Increase quantity for ${item.name}`}
+                            className="w-7 h-7 flex items-center justify-center text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 space-y-2">
+                        <p className="text-sm font-semibold text-neutral-900 tabular-nums">
+                          {formatRs(item.price * item.qty)}
+                        </p>
                         <button
                           type="button"
-                          onClick={() => onUpdateQty(item.productId, item.qty - 1)}
-                          aria-label={`Decrease quantity for ${item.name}`}
-                          className="w-7 h-7 flex items-center justify-center text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                          onClick={() => onRemoveItem(itemKey)}
+                          aria-label={`Remove ${item.name}`}
+                          className="text-neutral-400 hover:text-rose-600 cursor-pointer"
                         >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
-                          {item.qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateQty(item.productId, Math.min(item.maxStock, item.qty + 1))
-                          }
-                          aria-label={`Increase quantity for ${item.name}`}
-                          className="w-7 h-7 flex items-center justify-center text-neutral-600 hover:bg-neutral-100 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
+                          <Trash2 className="w-4 h-4 ml-auto" />
                         </button>
                       </div>
                     </div>
-                    <div className="text-right shrink-0 space-y-2">
-                      <p className="text-sm font-semibold text-neutral-900 tabular-nums">
-                        {formatRs(item.price * item.qty)}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.productId)}
-                        aria-label={`Remove ${item.name}`}
-                        className="text-neutral-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4 ml-auto" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Delivery Details */}
@@ -446,6 +466,7 @@ export function CartDrawer({
           name: item.name,
           qty: item.qty,
           unitPrice: item.price,
+          color: item.color,
         }))}
         onNotify={onNotify}
       />

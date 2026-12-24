@@ -88,6 +88,100 @@ export function safeUrl(url: string): string {
   return '';
 }
 
+export function normalizeStoredUrl(url: string): string {
+  const trimmed = (url || '').trim();
+  if (trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('./src/assets/') || trimmed.startsWith('./assets/')) {
+    return trimmed.slice(1);
+  }
+  if (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function getCartItemKey(item: { productId: string; color?: string }): string {
+  return `${item.productId}::${(item.color || '').trim().toLowerCase()}`;
+}
+
+export function getColorSwatchHex(colorName: string): string {
+  const raw = (colorName || '').trim().toLowerCase();
+  if (!raw) return '#8c8276';
+
+  const exactMap: Record<string, string> = {
+    black: '#1a1918',
+    noir: '#1a1918',
+    onyx: '#1f1e1d',
+    obsidian: '#161514',
+    white: '#f7f6f2',
+    ivory: '#f4f0e6',
+    cream: '#efe7d6',
+    'off white': '#f2efe8',
+    offwhite: '#f2efe8',
+    pink: '#e598a8',
+    'baby pink': '#f2c0cb',
+    'dusty pink': '#d49aa3',
+    'hot pink': '#db4d82',
+    blush: '#e8b4bc',
+    rose: '#c97b84',
+    red: '#a6262e',
+    maroon: '#631d25',
+    burgundy: '#6e2230',
+    wine: '#5f1e2c',
+    brown: '#6f4e37',
+    espresso: '#3d2b22',
+    coffee: '#5c4033',
+    mocha: '#6e5041',
+    chocolate: '#4d3326',
+    tan: '#b6895b',
+    camel: '#c19a6b',
+    cognac: '#9f5b2d',
+    saddle: '#8b4e2b',
+    beige: '#d8c5a8',
+    nude: '#cfa992',
+    sand: '#ccb999',
+    champagne: '#d9c6a3',
+    taupe: '#99897c',
+    khaki: '#9f9468',
+    grey: '#7c7b78',
+    gray: '#7c7b78',
+    charcoal: '#3c3c3c',
+    ash: '#9c9b98',
+    silver: '#bfc1c2',
+    gold: '#c9a24b',
+    'rose gold': '#c99382',
+    blue: '#3b6ca8',
+    navy: '#1f2e4d',
+    'sky blue': '#7eb4dc',
+    sky: '#7eb4dc',
+    teal: '#2a7b7c',
+    green: '#2f6f4e',
+    emerald: '#1e6e53',
+    olive: '#6b7040',
+    sage: '#8ca086',
+    mint: '#9fd0ba',
+    yellow: '#e0bc4a',
+    mustard: '#c7972e',
+    orange: '#d6783c',
+    peach: '#eab08f',
+    coral: '#df7b6b',
+    purple: '#6b4c80',
+    lavender: '#b399c7',
+    lilac: '#c2a7d1',
+  };
+
+  if (exactMap[raw]) return exactMap[raw];
+
+  const entries = Object.entries(exactMap).sort((a, b) => b[0].length - a[0].length);
+  for (const [key, hex] of entries) {
+    if (raw.includes(key)) return hex;
+  }
+
+  return '#8c8276';
+}
+
 export function generateCustomerOrderNumber(): string {
   const now = new Date();
   const yy = String(now.getFullYear()).slice(-2);

@@ -11,6 +11,12 @@ export type OrderSource = 'customer' | 'admin';
 
 export type StaffRoleType = 'admin' | 'staff';
 
+export interface ProductColorVariant {
+  color: string;
+  image: string;
+  stock?: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -22,6 +28,7 @@ export interface Product {
   dimensions?: string;
   strapType?: string;
   colors?: string;
+  colorVariants?: ProductColorVariant[];
   capacity?: string;
   price: number;
   offerPrice: number;
@@ -160,6 +167,7 @@ export interface ActivityLog {
 export interface CartItem {
   productId: string;
   name: string;
+  color?: string;
   price: number;
   image: string;
   qty: number;
