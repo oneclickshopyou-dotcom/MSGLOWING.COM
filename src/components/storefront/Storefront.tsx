@@ -1,0 +1,726 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ShoppingBag,
+  ArrowRight,
+  Search,
+  Menu,
+  X,
+  ShieldCheck,
+  Truck,
+  Sparkles,
+} from 'lucide-react';
+import { CartItem, Product, StorefrontSettings } from '../../types';
+import {
+  buildWhatsAppUrl,
+  formatRs,
+  getEffectivePrice,
+  hasActiveOffer,
+  safeUrl,
+} from '../../utils/formatters';
+import { PWAInstallButton } from '../PWAInstallButton';
+import { WhatsAppIcon, FacebookIcon } from '../BrandIcons';
+import { ProductModal } from './ProductModal';
+import { CartDrawer } from './CartDrawer';
+import { OrderTrackerSection } from './OrderTrackerSection';
+
+const HERO_IMAGE = '/src/assets/images/hero_boutique_editorial_1798095241154.jpg';
+const BRAND_LOGO = '/assets/aistudio/icon_c6e90e2b.png';
+const DEVELOPER_NAME = 'Prabhahth Sudarsha';
+const DEVELOPER_PHONE_DISPLAY = '071 3422529';
+const DEVELOPER_PHONE_RAW = '0713422529';
+
+interface StorefrontProps {
+  products: Product[];
+  loading: boolean;
+  settings: StorefrontSettings;
+  onOpenAdmin: () => void;
+  onNotify: (text: string, tone: 'success' | 'error' | 'info') => void;
+}
+
+export function Storefront({
+  products,
+  loading,
+  settings,
+  onOpenAdmin,
+  onNotify,
+}: StorefrontProps) {
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('ms_glowing_cart_v2');
+      return saved ? (JSON.parse(saved) as CartItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ms_glowing_cart_v2', JSON.stringify(cart));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [cart]);
+
+  // Dynamic Schema.org Product ItemList JSON-LD for Google SEO
+  useEffect(() => {
+    if (!products.length) return;
+    const scriptId = 'ms-glowing-products-jsonld';
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = scriptId;
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
+    }
+    const structuredData = {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: `${settings.shopName} Luxury Bag Collection`,
+      itemListElement: products.slice(0, 20).map((product, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        item: {
+          '@type': 'Product',
+          name: product.name,
+          description: product.description || `${product.name} from ${settings.shopName}`,
+          category: product.category,
+          sku: product.sku || product.id,
+          ...(product.material ? { material: product.material } : {}),
+          ...(product.colors ? { color: product.colors } : {}),
+          ...(product.images?.[0] ? { image: product.images[0] } : {}),
+          offers: {
+            '@type': 'Offer',
+            priceCurrency: 'LKR',
+            price: getEffectivePrice(product),
+            availability:
+              product.stock > 0
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/OutOfStock',
+          },
+        },
+      })),
+    };
+    script.textContent = JSON.stringify(structuredData);
+    return () => {
+      script?.remove();
+    };
+  }, [products, settings.shopName]);
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+    return ['All', ...unique];
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return products
+      .filter((p) => activeCategory === 'All' || p.category === activeCategory)
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          (p.material || '').toLowerCase().includes(q) ||
+          (p.colors || '').toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(b.featured) - Number(a.featured));
+  }, [products, activeCategory, searchTerm]);
+
+  const totalBagCount = cart.reduce((sum, item) => sum + item.qty, 0);
+
+  function addToCart(product: Product, qty: number) {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === product.id);
+      const effectivePrice = getEffectivePrice(product);
+      const image = safeUrl(product.images?.[0] || '');
+      if (existing) {
+        const nextQty = Math.min(product.stock, existing.qty + qty);
+        return prev.map((i) =>
+          i.productId === product.id
+            ? { ...i, qty: nextQty, price: effectivePrice, maxStock: product.stock }
+            : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          price: effectivePrice,
+          image,
+          qty: Math.min(product.stock, qty),
+          maxStock: product.stock,
+        },
+      ];
+    });
+    onNotify(`${product.name} added to your bag.`, 'success');
+    setCartOpen(true);
+  }
+
+  function updateQty(productId: string, nextQty: number) {
+    if (nextQty <= 0) {
+      setCart((prev) => prev.filter((i) => i.productId !== productId));
+      return;
+    }
+    setCart((prev) =>
+      prev.map((i) => (i.productId === productId ? { ...i, qty: nextQty } : i))
+    );
+  }
+
+  function removeItem(productId: string) {
+    setCart((prev) => prev.filter((i) => i.productId !== productId));
+  }
+
+  const navLinks = [
+    { href: '#collection', label: 'Collection' },
+    { href: '#track', label: 'Track Order' },
+    { href: '#about', label: 'Atelier' },
+    { href: '#contact', label: 'Contact' },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#faf8f5] text-[#141311] flex flex-col overflow-x-clip">
+      {/* Subtle Top Announcement Strip */}
+      <div className="bg-[#121110] text-[#e8d9b5] border-b border-[#c9a24b]/20 text-[10px] sm:text-[11px] tracking-[0.14em] uppercase text-center py-2 px-4">
+        Island-wide Cash on Delivery · 24–48h Tracked Dispatch · All 25 Districts
+      </div>
+
+      {/* Responsive Sticky Top Bar */}
+      <header className="sticky top-0 z-50 bg-[#faf8f5]/95 backdrop-blur-md border-b border-[#e5dfd3]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-3 sm:gap-6">
+          {/* Brand Logo */}
+          <a
+            href="#top"
+            className="flex items-center gap-2.5 sm:gap-3 shrink-0 min-w-0 group"
+          >
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#f5f5f5] border border-[#dfd8ca] overflow-hidden shrink-0 shadow-xs">
+              <img
+                src={BRAND_LOGO}
+                alt={`${settings.shopName} logo`}
+                className="w-full h-full object-cover scale-105"
+              />
+            </div>
+            <div className="leading-tight min-w-0">
+              <span className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#121110] flex items-center gap-1.5 whitespace-nowrap">
+                <span>{settings.shopName}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#b8923a]" aria-hidden="true" />
+              </span>
+              <span className="hidden sm:block text-[10px] uppercase tracking-[0.18em] text-[#8c7a5b]">
+                Luxury Bags · Sri Lanka
+              </span>
+            </div>
+          </a>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden md:flex items-center gap-7 lg:gap-8 text-[13px] tracking-[0.04em] font-medium text-neutral-600">
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="hover:text-[#121110] transition-colors whitespace-nowrap shrink-0"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          {/* Right Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="header" label="Install App" />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="px-3 sm:px-4 py-2 bg-[#121110] text-[#f6f1e7] text-xs font-medium tracking-[0.03em] rounded-lg hover:bg-[#26231f] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 sm:gap-2 cursor-pointer tabular-nums border border-[#c9a24b]/30"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-[#d4b263]" />
+              <span>Bag ({totalBagCount})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+              className="md:hidden w-9 h-9 rounded-lg border border-[#d9d0c1] bg-white flex items-center justify-center text-[#121110] hover:bg-[#f2ece0] cursor-pointer shrink-0"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-[#e5dfd3] bg-[#faf8f5] px-4 py-4 space-y-3 shadow-lg">
+            <nav className="flex flex-col divide-y divide-[#ece5d8]">
+              {navLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-3 text-sm font-medium text-[#121110] hover:text-[#9a7420] flex items-center justify-between"
+                >
+                  <span>{link.label}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#9a7420]" />
+                </a>
+              ))}
+            </nav>
+
+            <div className="pt-2 flex flex-col gap-2">
+              <PWAInstallButton variant="card" label="Install Mobile App" />
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href={buildWhatsAppUrl(
+                    settings.whatsappNumber,
+                    'Hi MS Glowing! I would like to know more about your bag collection.'
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-2.5 px-3 border border-[#c9a24b]/60 bg-white text-[#121110] text-xs font-medium rounded-lg flex items-center justify-center gap-1.5"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-[#25D366] shrink-0" />
+                  <span>WhatsApp</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAdmin();
+                  }}
+                  className="py-2.5 px-3 border border-[#d9d0c1] bg-white text-[#121110] text-xs font-medium rounded-lg cursor-pointer"
+                >
+                  Staff Portal
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main id="top" className="flex-1">
+        {/* Section 1: Obsidian & Brass Luxury Split Hero */}
+        <section className="bg-[#121110] text-[#f6f1e7] border-b border-[#c9a24b]/30">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 md:py-16">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-8 lg:gap-12 items-center">
+              <div className="lg:col-span-5 flex flex-col justify-center space-y-5 sm:space-y-6 order-2 lg:order-1">
+                <p className="text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.22em] text-[#d4b263]">
+                  {settings.deliveryNote}
+                </p>
+                <h1 className="font-display text-[2.35rem] sm:text-5xl lg:text-[3.65rem] font-medium text-white leading-[1.06] tracking-tight text-balance">
+                  Timeless leather craft, delivered across Sri Lanka.
+                </h1>
+                <p className="text-sm sm:text-base text-neutral-300 leading-relaxed max-w-md font-light">
+                  Structured handbags, minimalist backpacks, and refined clutch wallets curated with brushed gold hardware. Order directly or copy your order for WhatsApp in seconds.
+                </p>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 pt-1">
+                  <a
+                    href="#collection"
+                    className="inline-flex items-center justify-center gap-2.5 px-6 sm:px-7 py-3.5 bg-[#c9a24b] text-[#121110] text-sm font-semibold rounded-lg hover:bg-[#d6b25e] transition-colors whitespace-nowrap"
+                  >
+                    <span>Explore Collection</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </a>
+                  <a
+                    href="#track"
+                    className="inline-flex items-center justify-center py-2 text-sm font-medium text-[#e8d9b5] hover:text-white underline underline-offset-4 decoration-[#c9a24b]/60 whitespace-nowrap"
+                  >
+                    Track an order
+                  </a>
+                </div>
+
+                {/* Compact Mobile-Friendly Trust Metrics */}
+                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/10 text-left">
+                  <div>
+                    <p className="font-display text-lg sm:text-xl font-semibold text-white">24–48h</p>
+                    <p className="text-[10px] sm:text-[11px] text-neutral-400">Fast dispatch</p>
+                  </div>
+                  <div>
+                    <p className="font-display text-lg sm:text-xl font-semibold text-white">COD</p>
+                    <p className="text-[10px] sm:text-[11px] text-neutral-400">Pay on delivery</p>
+                  </div>
+                  <div>
+                    <p className="font-display text-lg sm:text-xl font-semibold text-white">25</p>
+                    <p className="text-[10px] sm:text-[11px] text-neutral-400">Districts covered</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 order-1 lg:order-2">
+                <div className="relative rounded-2xl overflow-hidden bg-[#1e1c19] border border-[#c9a24b]/30 aspect-[4/3] sm:aspect-[16/10] shadow-2xl">
+                  <img
+                    src={HERO_IMAGE}
+                    alt="MS Glowing luxury boutique handbag display on stone pedestals"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#121110]/45 via-transparent to-transparent pointer-events-none" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Featured Product Collection */}
+        <section id="collection" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 md:py-20">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 mb-8 sm:mb-12 pb-5 sm:pb-6 border-b border-[#e5dfd3]">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#9a7420]">
+                Curated Catalog
+              </p>
+              <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-medium text-[#121110]">
+                Signature Collection
+              </h2>
+              <p className="text-xs sm:text-sm text-neutral-500 max-w-lg">
+                Real dimensions, material details, and island-wide Cash on Delivery on every piece.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto min-w-0">
+              <div className="relative w-full sm:w-60 shrink-0">
+                <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search style, color, material..."
+                  aria-label="Search bags"
+                  className="pl-9 pr-4 py-2.5 sm:py-2 text-sm bg-white border border-[#d9d0c1] rounded-lg focus:outline-none focus:border-[#9a7420] w-full"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 p-1 bg-[#efeae0] rounded-lg overflow-x-auto no-scrollbar border border-[#e2dacb] max-w-full">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeCategory === cat
+                        ? 'bg-[#121110] text-[#f6f1e7] shadow-sm'
+                        : 'text-neutral-600 hover:text-[#121110]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="space-y-2.5 sm:space-y-3 animate-pulse">
+                  <div className="aspect-square bg-[#ece6da] rounded-xl" />
+                  <div className="h-3 bg-[#ece6da] rounded w-1/3" />
+                  <div className="h-4 bg-[#ece6da] rounded w-3/4" />
+                  <div className="h-4 bg-[#ece6da] rounded w-1/2" />
+                </div>
+              ))}
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="py-16 sm:py-20 px-4 text-center bg-white border border-[#e5dfd3] rounded-2xl">
+              <ShoppingBag className="w-10 h-10 text-neutral-300 mx-auto mb-3" strokeWidth={1.25} />
+              <h3 className="font-display text-2xl text-neutral-900 mb-1">
+                {products.length === 0 ? 'Collection arriving soon' : 'No matching bags found'}
+              </h3>
+              <p className="text-sm text-neutral-500 max-w-md mx-auto">
+                {products.length === 0
+                  ? 'New pieces are being added to our catalog. Message us on WhatsApp for inquiries.'
+                  : 'Try clearing your search or selecting another category.'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-10 lg:gap-x-7 lg:gap-y-12">
+              {filteredProducts.map((product) => {
+                const imgPrimary = safeUrl(product.images?.[0] || '');
+                const imgSecondary = safeUrl(product.images?.[1] || '');
+                const onSale = hasActiveOffer(product);
+                const priceNow = getEffectivePrice(product);
+                const outOfStock = product.stock <= 0;
+
+                return (
+                  <article
+                    key={product.id}
+                    onClick={() => setSelectedProduct(product)}
+                    className="group cursor-pointer flex flex-col bg-white rounded-2xl border border-[#ebe4d7] p-2 sm:p-2.5 hover:border-[#c9a24b]/60 hover:shadow-md transition-all"
+                  >
+                    <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#efeae0] relative mb-2.5 sm:mb-3.5">
+                      {imgPrimary ? (
+                        <>
+                          <img
+                            src={imgPrimary}
+                            alt={product.name}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            className={`w-full h-full object-cover transition-all duration-500 ${
+                              imgSecondary
+                                ? 'group-hover:opacity-0 group-hover:scale-[1.03]'
+                                : 'group-hover:scale-[1.04]'
+                            }`}
+                          />
+                          {imgSecondary && (
+                            <img
+                              src={imgSecondary}
+                              alt={`${product.name} studio detail`}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              className="w-full h-full object-cover absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-neutral-400">
+                          <ShoppingBag className="w-10 h-10 sm:w-12 sm:h-12" strokeWidth={1.25} />
+                        </div>
+                      )}
+                      {onSale && !outOfStock && (
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#121110]/85 text-[#e8d9b5] text-[10px] font-medium tracking-wider uppercase backdrop-blur-xs">
+                          Offer
+                        </span>
+                      )}
+                      {outOfStock && (
+                        <div className="absolute inset-0 bg-neutral-950/60 flex items-center justify-center text-white text-[11px] tracking-wider uppercase font-medium">
+                          Sold Out
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="px-1 pb-1 flex flex-col flex-1">
+                      <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.12em] text-[#8c7a5b] truncate mb-0.5">
+                        {product.category}
+                      </p>
+
+                      <h3 className="font-display text-base sm:text-xl font-semibold text-[#121110] group-hover:text-[#9a7420] transition-colors line-clamp-1 leading-snug">
+                        {product.name}
+                      </h3>
+
+                      {(product.colors || product.material) && (
+                        <p className="text-[11px] sm:text-xs text-neutral-500 line-clamp-1 mt-0.5">
+                          {product.colors || product.material}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums mt-auto pt-2.5 border-t border-[#f2ece0]">
+                        <span className="text-xs sm:text-sm font-semibold text-[#121110]">
+                          {formatRs(priceNow)}
+                        </span>
+                        {onSale && (
+                          <span className="text-[11px] sm:text-xs text-neutral-400 line-through">
+                            {formatRs(product.price)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Section 3: Atelier & Service Guarantees */}
+        <section id="about" className="border-t border-[#e5dfd3] bg-[#f4efe6]/60">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 items-start">
+              <div className="lg:col-span-5 space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#9a7420]">
+                  The {settings.shopName} Standard
+                </p>
+                <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-medium text-[#121110] text-balance leading-[1.08]">
+                  Crafted elegance, delivered straight to your door.
+                </h2>
+              </div>
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 pt-1">
+                <div className="space-y-2 border-t border-[#c9a24b]/60 pt-4">
+                  <Sparkles className="w-5 h-5 text-[#9a7420]" strokeWidth={1.6} />
+                  <h3 className="font-display text-xl font-semibold text-[#121110]">
+                    Inspected Finish
+                  </h3>
+                  <p className="text-sm text-neutral-600 leading-relaxed">
+                    Every silhouette is checked for balanced stitching, brushed gold clasps, and everyday poise before dispatch.
+                  </p>
+                </div>
+                <div className="space-y-2 border-t border-[#c9a24b]/60 pt-4">
+                  <Truck className="w-5 h-5 text-[#9a7420]" strokeWidth={1.6} />
+                  <h3 className="font-display text-xl font-semibold text-[#121110]">
+                    Tracked Island-wide
+                  </h3>
+                  <p className="text-sm text-neutral-600 leading-relaxed">
+                    24–48 hour courier dispatch covering all 25 districts with live waybill tracking right from this page.
+                  </p>
+                </div>
+                <div className="space-y-2 border-t border-[#c9a24b]/60 pt-4">
+                  <ShieldCheck className="w-5 h-5 text-[#9a7420]" strokeWidth={1.6} />
+                  <h3 className="font-display text-xl font-semibold text-[#121110]">
+                    Cash on Delivery
+                  </h3>
+                  <p className="text-sm text-neutral-600 leading-relaxed">
+                    Order directly or via our copyable WhatsApp form without entering card details. Pay only upon arrival.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Order Status Lookup */}
+        <OrderTrackerSection />
+      </main>
+
+      {/* Section 4: Contact & Footer */}
+      <footer id="contact" className="bg-[#121110] text-neutral-200 border-t border-[#c9a24b]/30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10">
+          <div className="space-y-3.5 sm:col-span-2 lg:col-span-1">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-[#f5f5f5] border border-[#c9a24b]/40 overflow-hidden shrink-0">
+                <img
+                  src={BRAND_LOGO}
+                  alt={`${settings.shopName} logo`}
+                  className="w-full h-full object-cover scale-105"
+                />
+              </div>
+              <p className="font-display text-3xl text-white flex items-center gap-2">
+                <span>{settings.shopName}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#c9a24b]" aria-hidden="true" />
+              </p>
+            </div>
+            <p className="text-sm text-neutral-400 max-w-xs leading-relaxed">
+              Luxury handbags, structured backpacks, and refined wallets delivered island-wide in Sri Lanka.
+            </p>
+            <div className="pt-1">
+              <PWAInstallButton variant="card" label="Install MS Glowing App" />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-[11px] uppercase tracking-[0.2em] font-medium text-[#d4b263]">
+              Concierge
+            </p>
+            <div className="space-y-3 text-sm">
+              <a
+                href={buildWhatsAppUrl(
+                  settings.whatsappNumber,
+                  'Hi MS Glowing! I would like to know more about your bag collection.'
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2.5 text-neutral-200 hover:text-white transition-colors w-fit group"
+              >
+                <span className="w-8 h-8 rounded-lg bg-[#25D366]/15 border border-[#25D366]/35 flex items-center justify-center text-[#25D366] group-hover:bg-[#25D366] group-hover:text-white transition-colors shrink-0">
+                  <WhatsAppIcon className="w-4 h-4" />
+                </span>
+                <span>WhatsApp · {settings.whatsappNumber}</span>
+              </a>
+              {settings.facebookUrl && (
+                <a
+                  href={settings.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2.5 text-neutral-200 hover:text-white transition-colors w-fit group"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-[#1877F2]/15 border border-[#1877F2]/35 flex items-center justify-center text-[#4599ff] group-hover:bg-[#1877F2] group-hover:text-white transition-colors shrink-0">
+                    <FacebookIcon className="w-4 h-4" />
+                  </span>
+                  <span>Facebook · {settings.shopName}</span>
+                </a>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-[11px] uppercase tracking-[0.2em] font-medium text-[#d4b263]">
+              Navigation
+            </p>
+            <div className="flex flex-col gap-2 text-sm text-neutral-300">
+              <a href="#collection" className="hover:text-white transition-colors w-fit">
+                Signature Collection
+              </a>
+              <a href="#track" className="hover:text-white transition-colors w-fit">
+                Track Order
+              </a>
+              <a href="#about" className="hover:text-white transition-colors w-fit">
+                Atelier Standard
+              </a>
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="text-left text-neutral-400 hover:text-[#d4b263] transition-colors w-fit cursor-pointer"
+              >
+                Staff Portal
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pr-20 sm:pr-24 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left text-xs text-neutral-400">
+            <p>© {new Date().getFullYear()} {settings.shopName}. All rights reserved.</p>
+            <a
+              href={buildWhatsAppUrl(
+                DEVELOPER_PHONE_RAW,
+                `Hi ${DEVELOPER_NAME}, I saw your contact on the ${settings.shopName} website.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-neutral-300 hover:text-[#25D366] transition-colors"
+            >
+              <WhatsAppIcon className="w-4 h-4 text-[#25D366] shrink-0" />
+              <span>
+                Developed by <strong className="font-medium text-white">{DEVELOPER_NAME}</strong> - {DEVELOPER_PHONE_DISPLAY}
+              </span>
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      {/* Floating Quick-Access WhatsApp Button (Right Side) */}
+      <a
+        href={buildWhatsAppUrl(
+          settings.whatsappNumber,
+          `Hi ${settings.shopName}! I would like to inquire about your bags.`
+        )}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Chat with ${settings.shopName} on WhatsApp`}
+        title="Chat on WhatsApp"
+        className="fixed right-4 sm:right-6 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 group flex items-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-full p-3.5 sm:pl-4 sm:pr-5 shadow-xl shadow-black/25 hover:scale-105 active:scale-95 transition-all"
+      >
+        <WhatsAppIcon className="w-6 h-6 shrink-0" />
+        <span className="hidden sm:inline text-sm font-semibold tracking-tight whitespace-nowrap">
+          WhatsApp
+        </span>
+      </a>
+
+      <ProductModal
+        product={selectedProduct}
+        shopName={settings.shopName}
+        whatsappNumber={settings.whatsappNumber}
+        deliveryFee={settings.defaultDeliveryFee}
+        onClose={() => setSelectedProduct(null)}
+        onAddToCart={addToCart}
+        onNotify={onNotify}
+      />
+
+      <CartDrawer
+        open={cartOpen}
+        cart={cart}
+        settings={settings}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={updateQty}
+        onRemoveItem={removeItem}
+        onClearCart={() => setCart([])}
+        onNotify={onNotify}
+      />
+    </div>
+  );
+}

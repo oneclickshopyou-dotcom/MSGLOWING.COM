@@ -1,0 +1,627 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Public storefront bag catalog item without sensitive wholesale cost data.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Product display name."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "pattern": "^[a-z0-9-]+$",
+          "description": "SEO-friendly URL slug."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Product category such as Handbags, Backpacks, Wallets, or Travel Bags."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Detailed customer-facing product description."
+        },
+        "sku": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional inventory SKU code."
+        },
+        "material": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Outer and lining material (e.g. Full-grain vegan leather)."
+        },
+        "dimensions": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Bag size dimensions (L x W x H)."
+        },
+        "strapType": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Strap or handle style."
+        },
+        "colors": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Available color options separated by commas."
+        },
+        "capacity": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Compartments and carrying capacity."
+        },
+        "price": {
+          "type": "number",
+          "description": "Regular retail price in LKR."
+        },
+        "offerPrice": {
+          "type": "number",
+          "description": "Optional discounted retail price in LKR (0 means no active offer)."
+        },
+        "stock": {
+          "type": "integer",
+          "description": "Current available inventory quantity."
+        },
+        "lowStockThreshold": {
+          "type": "integer",
+          "description": "Threshold to flag low stock in admin dashboard."
+        },
+        "images": {
+          "type": "array",
+          "description": "Up to 3 product image URLs (relative asset paths or https URLs)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the product is visible in the public storefront."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the product is highlighted first."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["name", "slug", "category", "price", "stock", "lowStockThreshold", "images", "active", "featured", "createdAt", "updatedAt"]
+    },
+    "ProductCost": {
+      "title": "ProductCost",
+      "description": "Admin-only wholesale unit cost for a product, isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "cost": {
+          "type": "number",
+          "description": "Wholesale cost price per unit in LKR."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["cost", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer or admin-entered order supporting multiple items, accurate stock tracking, and courier dispatch fields.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9-]+$",
+          "description": "Unique human-readable order reference number."
+        },
+        "waybillId": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Assigned courier waybill ID (empty string if unassigned)."
+        },
+        "receiverName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Customer full name."
+        },
+        "receiverPhone": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]+$",
+          "description": "Customer phone number."
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 400,
+          "description": "Full delivery street address."
+        },
+        "district": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Sri Lanka district name."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "City or town."
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Optional postal code."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional delivery or product preference note."
+        },
+        "items": {
+          "type": "array",
+          "description": "Structured list of ordered line items (1 to 25 items)."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "Formatted summary of ordered items for courier export."
+        },
+        "totalQty": {
+          "type": "integer",
+          "description": "Sum of quantities across all line items."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Total retail value of items before delivery and extra charges."
+        },
+        "courier": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Assigned courier service name."
+        },
+        "courierCharge": {
+          "type": "number",
+          "description": "Delivery fee in LKR."
+        },
+        "extraCharge": {
+          "type": "number",
+          "description": "Admin-only handling/extra fee in LKR."
+        },
+        "codAmount": {
+          "type": "number",
+          "description": "Total Cash on Delivery amount collected from receiver."
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "Total wholesale cost of all line items (0 on customer submission, filled by staff/admin)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["customer_order", "pending", "ready", "dispatched", "completed", "returned", "cancelled"],
+          "description": "Current order lifecycle state."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["customer", "admin"],
+          "description": "Origin channel of the order."
+        },
+        "stockDeducted": {
+          "type": "boolean",
+          "description": "Whether inventory stock has been deducted for this order."
+        },
+        "codReceived": {
+          "type": "boolean",
+          "description": "Whether cash on delivery settlement has been received from courier."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "UID or 'public' for storefront checkout."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        },
+        "readyAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when marked ready for courier."
+        },
+        "dispatchedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when handed to courier."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when delivered/completed."
+        },
+        "codReceivedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when COD payment was received."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "waybillId",
+        "receiverName",
+        "receiverPhone",
+        "deliveryAddress",
+        "district",
+        "city",
+        "postalCode",
+        "notes",
+        "items",
+        "description",
+        "totalQty",
+        "subtotal",
+        "courier",
+        "courierCharge",
+        "extraCharge",
+        "codAmount",
+        "totalCost",
+        "status",
+        "source",
+        "stockDeducted",
+        "codReceived",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "PII-free public tracking status mirror keyed by orderNumber.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["customer_order", "pending", "ready", "dispatched", "completed", "returned", "cancelled"]
+        },
+        "itemSummary": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "totalQty": {
+          "type": "integer"
+        },
+        "courier": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "waybillId": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orderNumber", "status", "itemSummary", "totalQty", "courier", "waybillId", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Staff/admin customer directory for repeat-order autocomplete.",
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "district": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "orderCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["phone", "name", "address", "district", "city", "postalCode", "orderCount", "updatedAt"]
+    },
+    "WaybillRange": {
+      "title": "WaybillRange",
+      "description": "Configured courier waybill number sequence range.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "startCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "endCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["label", "startCode", "endCode", "createdAt"]
+    },
+    "Courier": {
+      "title": "Courier",
+      "description": "Courier partner configuration and standard delivery fee.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "charge": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "phone", "charge", "createdAt"]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Authorized staff/admin account role keyed by normalized email hash or lowercase email ID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "staff"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "fullName", "role", "createdAt", "updatedAt"]
+    },
+    "StorefrontSettings": {
+      "title": "StorefrontSettings",
+      "description": "Public storefront display configuration.",
+      "type": "object",
+      "properties": {
+        "shopName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "facebookUrl": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "deliveryNote": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "defaultDeliveryFee": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shopName", "whatsappNumber", "facebookUrl", "deliveryNote", "defaultDeliveryFee", "updatedAt"]
+    },
+    "OperationsSettings": {
+      "title": "OperationsSettings",
+      "description": "Private admin operational settings including WhatsApp templates and defaults.",
+      "type": "object",
+      "properties": {
+        "orderPrefix": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "defaultCourier": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "defaultCourierCharge": {
+          "type": "number"
+        },
+        "defaultExtraCharge": {
+          "type": "number"
+        },
+        "confirmTemplate": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "dispatchTemplate": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "deliveredTemplate": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderPrefix",
+        "defaultCourier",
+        "defaultCourierCharge",
+        "defaultExtraCharge",
+        "confirmTemplate",
+        "dispatchTemplate",
+        "deliveredTemplate",
+        "updatedAt"
+      ]
+    },
+    "OrderCounter": {
+      "title": "OrderCounter",
+      "description": "Atomic sequential order counter for admin-created orders.",
+      "type": "object",
+      "properties": {
+        "next": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["next", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit trail of staff/admin actions.",
+      "type": "object",
+      "properties": {
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorEmail", "actorUid", "action", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public product catalog for MS Glowing bags."
+    },
+    "/productCosts/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCost" },
+      "description": "Admin-only wholesale product costs."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer and admin orders containing PII; read restricted to staff/admin."
+    },
+    "/orderTracking/{orderNumber}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "PII-free public order tracking mirror accessible only by exact get."
+    },
+    "/customers/{phoneKey}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Staff/admin customer directory for autocomplete."
+    },
+    "/waybillRanges/{rangeId}": {
+      "schema": { "$ref": "#/entities/WaybillRange" },
+      "description": "Courier waybill number sequence ranges."
+    },
+    "/couriers/{courierId}": {
+      "schema": { "$ref": "#/entities/Courier" },
+      "description": "Courier partners and default charges."
+    },
+    "/staffRoles/{roleKey}": {
+      "schema": { "$ref": "#/entities/StaffRole" },
+      "description": "Staff and admin role assignments."
+    },
+    "/settings/storefront": {
+      "schema": { "$ref": "#/entities/StorefrontSettings" },
+      "description": "Public storefront contact and delivery info."
+    },
+    "/settings/operations": {
+      "schema": { "$ref": "#/entities/OperationsSettings" },
+      "description": "Private operational defaults and WhatsApp templates."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/OrderCounter" },
+      "description": "Atomic sequential order counter."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable staff/admin audit logs."
+    }
+  }
+}

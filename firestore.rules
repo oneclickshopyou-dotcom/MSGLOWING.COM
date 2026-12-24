@@ -1,0 +1,447 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Helper Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'oneclickshopyou@gmail.com';
+    }
+
+    function emailKey() {
+      return request.auth.token.email.lower()
+        .replace('[.]', '_')
+        .replace('[@]', '__at__')
+        .replace('[+]', '__plus__');
+    }
+
+    function hasRoleDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/staffRoles/$(emailKey()));
+    }
+
+    function roleData() {
+      return get(/databases/$(database)/documents/staffRoles/$(emailKey())).data;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (hasRoleDoc() && roleData().role == 'admin');
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || (hasRoleDoc() && (roleData().role == 'staff' || roleData().role == 'admin'));
+    }
+
+    function isSafeUrl(url) {
+      return url is string && url.size() <= 500 && (
+        url.matches('^https://.*') ||
+        url.matches('^/src/assets/.*') ||
+        url.matches('^/assets/.*')
+      );
+    }
+
+    function isValidImageList(imgs) {
+      return imgs is list && imgs.size() <= 3 && (
+        imgs.size() == 0 || isSafeUrl(imgs[0])
+      );
+    }
+
+    function isValidOrderStatus(s) {
+      return s in ['customer_order', 'pending', 'ready', 'dispatched', 'completed', 'returned', 'cancelled'];
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidProduct(d) {
+      return d.keys().hasAll([
+          'name', 'slug', 'category', 'price', 'stock',
+          'lowStockThreshold', 'images', 'active', 'featured',
+          'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'name', 'slug', 'category', 'description', 'sku',
+          'material', 'dimensions', 'strapType', 'colors', 'capacity',
+          'price', 'offerPrice', 'stock', 'lowStockThreshold',
+          'images', 'active', 'featured', 'createdAt', 'updatedAt'
+        ]) &&
+        d.name is string && d.name.size() >= 2 && d.name.size() <= 120 &&
+        d.slug is string && d.slug.size() >= 2 && d.slug.size() <= 140 && d.slug.matches('^[a-z0-9-]+$') &&
+        d.category is string && d.category.size() >= 2 && d.category.size() <= 60 &&
+        (!('description' in d) || (d.description is string && d.description.size() <= 1500)) &&
+        (!('sku' in d) || (d.sku is string && d.sku.size() <= 40)) &&
+        (!('material' in d) || (d.material is string && d.material.size() <= 120)) &&
+        (!('dimensions' in d) || (d.dimensions is string && d.dimensions.size() <= 120)) &&
+        (!('strapType' in d) || (d.strapType is string && d.strapType.size() <= 120)) &&
+        (!('colors' in d) || (d.colors is string && d.colors.size() <= 160)) &&
+        (!('capacity' in d) || (d.capacity is string && d.capacity.size() <= 160)) &&
+        d.price is number && d.price >= 0 && d.price <= 10000000 &&
+        (!('offerPrice' in d) || (d.offerPrice is number && d.offerPrice >= 0 && d.offerPrice <= 10000000)) &&
+        d.stock is int && d.stock >= 0 && d.stock <= 1000000 &&
+        d.lowStockThreshold is int && d.lowStockThreshold >= 0 && d.lowStockThreshold <= 10000 &&
+        isValidImageList(d.images) &&
+        d.active is bool &&
+        d.featured is bool &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidProductCost(d) {
+      return d.keys().hasAll(['cost', 'updatedAt']) &&
+        d.keys().hasOnly(['cost', 'updatedAt']) &&
+        d.cost is number && d.cost >= 0 && d.cost <= 10000000 &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidOrderItems(items) {
+      return items is list && items.size() >= 1 && items.size() <= 25 &&
+        items[0] is map &&
+        items[0].keys().hasAll(['productId', 'name', 'qty', 'unitPrice', 'unitCost']) &&
+        items[0].keys().hasOnly(['productId', 'name', 'qty', 'unitPrice', 'unitCost']) &&
+        items[0].productId is string && items[0].productId.size() <= 128 &&
+        items[0].name is string && items[0].name.size() >= 1 && items[0].name.size() <= 120 &&
+        items[0].qty is int && items[0].qty >= 1 && items[0].qty <= 999 &&
+        items[0].unitPrice is number && items[0].unitPrice >= 0 && items[0].unitPrice <= 10000000 &&
+        items[0].unitCost is number && items[0].unitCost >= 0 && items[0].unitCost <= 10000000;
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll([
+          'orderNumber', 'waybillId', 'receiverName', 'receiverPhone',
+          'deliveryAddress', 'district', 'city', 'postalCode', 'notes',
+          'items', 'description', 'totalQty', 'subtotal', 'courier',
+          'courierCharge', 'extraCharge', 'codAmount', 'totalCost',
+          'status', 'source', 'stockDeducted', 'codReceived',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'orderNumber', 'waybillId', 'receiverName', 'receiverPhone',
+          'deliveryAddress', 'district', 'city', 'postalCode', 'notes',
+          'items', 'description', 'totalQty', 'subtotal', 'courier',
+          'courierCharge', 'extraCharge', 'codAmount', 'totalCost',
+          'status', 'source', 'stockDeducted', 'codReceived',
+          'createdBy', 'createdAt', 'updatedAt',
+          'readyAt', 'dispatchedAt', 'completedAt', 'codReceivedAt'
+        ]) &&
+        d.orderNumber is string && d.orderNumber.size() >= 3 && d.orderNumber.size() <= 40 && d.orderNumber.matches('^[A-Za-z0-9-]+$') &&
+        d.waybillId is string && d.waybillId.size() <= 60 &&
+        d.receiverName is string && d.receiverName.size() >= 2 && d.receiverName.size() <= 120 &&
+        d.receiverPhone is string && d.receiverPhone.size() >= 9 && d.receiverPhone.size() <= 20 && d.receiverPhone.matches('^[0-9+\\-\\s]+$') &&
+        d.deliveryAddress is string && d.deliveryAddress.size() >= 4 && d.deliveryAddress.size() <= 400 &&
+        d.district is string && d.district.size() <= 60 &&
+        d.city is string && d.city.size() <= 80 &&
+        d.postalCode is string && d.postalCode.size() <= 20 &&
+        d.notes is string && d.notes.size() <= 500 &&
+        isValidOrderItems(d.items) &&
+        d.description is string && d.description.size() >= 1 && d.description.size() <= 600 &&
+        d.totalQty is int && d.totalQty >= 1 && d.totalQty <= 5000 &&
+        d.subtotal is number && d.subtotal >= 0 && d.subtotal <= 50000000 &&
+        d.courier is string && d.courier.size() <= 80 &&
+        d.courierCharge is number && d.courierCharge >= 0 && d.courierCharge <= 500000 &&
+        d.extraCharge is number && d.extraCharge >= 0 && d.extraCharge <= 500000 &&
+        d.codAmount is number && d.codAmount >= 0 && d.codAmount <= 50000000 &&
+        d.totalCost is number && d.totalCost >= 0 && d.totalCost <= 50000000 &&
+        isValidOrderStatus(d.status) &&
+        d.source in ['customer', 'admin'] &&
+        d.stockDeducted is bool &&
+        d.codReceived is bool &&
+        d.createdBy is string && d.createdBy.size() <= 128 &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp &&
+        (!('readyAt' in d) || d.readyAt is timestamp) &&
+        (!('dispatchedAt' in d) || d.dispatchedAt is timestamp) &&
+        (!('completedAt' in d) || d.completedAt is timestamp) &&
+        (!('codReceivedAt' in d) || d.codReceivedAt is timestamp);
+    }
+
+    function isValidOrderTracking(d) {
+      return d.keys().hasAll(['orderNumber', 'status', 'itemSummary', 'totalQty', 'courier', 'waybillId', 'updatedAt']) &&
+        d.keys().hasOnly(['orderNumber', 'status', 'itemSummary', 'totalQty', 'courier', 'waybillId', 'updatedAt']) &&
+        d.orderNumber is string && d.orderNumber.size() >= 3 && d.orderNumber.size() <= 40 && d.orderNumber.matches('^[A-Za-z0-9-]+$') &&
+        isValidOrderStatus(d.status) &&
+        d.itemSummary is string && d.itemSummary.size() <= 200 &&
+        d.totalQty is int && d.totalQty >= 1 && d.totalQty <= 5000 &&
+        d.courier is string && d.courier.size() <= 80 &&
+        d.waybillId is string && d.waybillId.size() <= 60 &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(d) {
+      return d.keys().hasAll(['phone', 'name', 'address', 'district', 'city', 'postalCode', 'orderCount', 'updatedAt']) &&
+        d.keys().hasOnly(['phone', 'name', 'address', 'district', 'city', 'postalCode', 'orderCount', 'updatedAt']) &&
+        d.phone is string && d.phone.size() >= 9 && d.phone.size() <= 20 &&
+        d.name is string && d.name.size() <= 120 &&
+        d.address is string && d.address.size() <= 400 &&
+        d.district is string && d.district.size() <= 60 &&
+        d.city is string && d.city.size() <= 80 &&
+        d.postalCode is string && d.postalCode.size() <= 20 &&
+        d.orderCount is int && d.orderCount >= 0 && d.orderCount <= 100000 &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidWaybillRange(d) {
+      return d.keys().hasAll(['label', 'startCode', 'endCode', 'createdAt']) &&
+        d.keys().hasOnly(['label', 'startCode', 'endCode', 'createdAt']) &&
+        d.label is string && d.label.size() >= 1 && d.label.size() <= 80 &&
+        d.startCode is string && d.startCode.size() >= 1 && d.startCode.size() <= 40 &&
+        d.endCode is string && d.endCode.size() >= 1 && d.endCode.size() <= 40 &&
+        d.createdAt is timestamp;
+    }
+
+    function isValidCourier(d) {
+      return d.keys().hasAll(['name', 'phone', 'charge', 'createdAt']) &&
+        d.keys().hasOnly(['name', 'phone', 'charge', 'createdAt']) &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 80 &&
+        d.phone is string && d.phone.size() <= 30 &&
+        d.charge is number && d.charge >= 0 && d.charge <= 500000 &&
+        d.createdAt is timestamp;
+    }
+
+    function isValidStaffRole(d) {
+      return d.keys().hasAll(['email', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
+        d.keys().hasOnly(['email', 'fullName', 'role', 'createdAt', 'updatedAt']) &&
+        d.email is string && d.email.size() >= 5 && d.email.size() <= 160 && d.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        d.fullName is string && d.fullName.size() >= 1 && d.fullName.size() <= 100 &&
+        d.role in ['admin', 'staff'] &&
+        d.createdAt is timestamp &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidStorefrontSettings(d) {
+      return d.keys().hasAll(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'updatedAt']) &&
+        d.keys().hasOnly(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'updatedAt']) &&
+        d.shopName is string && d.shopName.size() >= 1 && d.shopName.size() <= 80 &&
+        d.whatsappNumber is string && d.whatsappNumber.size() >= 9 && d.whatsappNumber.size() <= 20 &&
+        d.facebookUrl is string && d.facebookUrl.size() <= 250 && (d.facebookUrl == '' || d.facebookUrl.matches('^https://.*')) &&
+        d.deliveryNote is string && d.deliveryNote.size() <= 160 &&
+        d.defaultDeliveryFee is number && d.defaultDeliveryFee >= 0 && d.defaultDeliveryFee <= 100000 &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidOperationsSettings(d) {
+      return d.keys().hasAll([
+          'orderPrefix', 'defaultCourier', 'defaultCourierCharge',
+          'defaultExtraCharge', 'confirmTemplate', 'dispatchTemplate',
+          'deliveredTemplate', 'updatedAt'
+        ]) &&
+        d.keys().hasOnly([
+          'orderPrefix', 'defaultCourier', 'defaultCourierCharge',
+          'defaultExtraCharge', 'confirmTemplate', 'dispatchTemplate',
+          'deliveredTemplate', 'updatedAt'
+        ]) &&
+        d.orderPrefix is string && d.orderPrefix.size() <= 12 &&
+        d.defaultCourier is string && d.defaultCourier.size() <= 80 &&
+        d.defaultCourierCharge is number && d.defaultCourierCharge >= 0 && d.defaultCourierCharge <= 100000 &&
+        d.defaultExtraCharge is number && d.defaultExtraCharge >= 0 && d.defaultExtraCharge <= 100000 &&
+        d.confirmTemplate is string && d.confirmTemplate.size() <= 600 &&
+        d.dispatchTemplate is string && d.dispatchTemplate.size() <= 600 &&
+        d.deliveredTemplate is string && d.deliveredTemplate.size() <= 600 &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidCounter(d) {
+      return d.keys().hasAll(['next', 'updatedAt']) &&
+        d.keys().hasOnly(['next', 'updatedAt']) &&
+        d.next is int && d.next >= 1 && d.next <= 100000000 &&
+        d.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(d) {
+      return d.keys().hasAll(['actorEmail', 'actorUid', 'action', 'details', 'createdAt']) &&
+        d.keys().hasOnly(['actorEmail', 'actorUid', 'action', 'details', 'createdAt']) &&
+        d.actorEmail is string && d.actorEmail.size() <= 160 &&
+        d.actorUid is string && d.actorUid.size() <= 128 &&
+        d.action is string && d.action.size() >= 1 && d.action.size() <= 80 &&
+        d.details is string && d.details.size() <= 500 &&
+        d.createdAt is timestamp;
+    }
+
+    // ---------- Products (Public Read, Admin Write; Staff can adjust stock only) ----------
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isStaffOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']))
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // ---------- Product Wholesale Costs (Admin Only — Isolated from Public & Staff) ----------
+    match /productCosts/{productId} {
+      allow get: if isValidId(productId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(productId) && isAdmin() && isValidProductCost(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // ---------- Orders (Public Create as customer_order, Staff/Admin Read & Manage) ----------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (
+            incoming().source == 'customer' &&
+            incoming().status == 'customer_order' &&
+            incoming().waybillId == '' &&
+            incoming().extraCharge == 0 &&
+            incoming().totalCost == 0 &&
+            incoming().stockDeducted == false &&
+            incoming().codReceived == false &&
+            incoming().createdBy == 'public' &&
+            incoming().items[0].unitCost == 0
+          ) || (
+            isStaffOrAdmin() &&
+            incoming().createdBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(orderId) && isValidOrder(incoming()) && isStaffOrAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().source == existing().source &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'waybillId', 'receiverName', 'receiverPhone', 'deliveryAddress',
+            'district', 'city', 'postalCode', 'notes', 'items', 'description',
+            'totalQty', 'subtotal', 'courier', 'courierCharge', 'codAmount',
+            'status', 'stockDeducted', 'codReceived',
+            'readyAt', 'dispatchedAt', 'completedAt', 'codReceivedAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // ---------- Public Order Tracking Mirror (PII-free, exact get only) ----------
+    match /orderTracking/{orderNumber} {
+      allow get: if isValidId(orderNumber);
+      allow list: if false;
+      allow create: if isValidId(orderNumber) && isValidOrderTracking(incoming()) &&
+        incoming().orderNumber == orderNumber &&
+        incoming().updatedAt == request.time && (
+          (
+            incoming().status == 'customer_order' &&
+            incoming().waybillId == '' &&
+            incoming().courier == ''
+          ) ||
+          isStaffOrAdmin()
+        );
+      allow update: if isValidId(orderNumber) && isValidOrderTracking(incoming()) && isStaffOrAdmin() &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(orderNumber) && isAdmin();
+    }
+
+    // ---------- Customers (PII — Staff/Admin Only) ----------
+    match /customers/{phoneKey} {
+      allow get: if isValidId(phoneKey) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create, update: if isValidId(phoneKey) && isStaffOrAdmin() && isValidCustomer(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(phoneKey) && isAdmin();
+    }
+
+    // ---------- Waybill Ranges ----------
+    match /waybillRanges/{rangeId} {
+      allow get: if isValidId(rangeId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(rangeId) && isAdmin() && isValidWaybillRange(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(rangeId) && isAdmin() && isValidWaybillRange(incoming()) &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(rangeId) && isAdmin();
+    }
+
+    // ---------- Couriers ----------
+    match /couriers/{courierId} {
+      allow get: if isValidId(courierId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(courierId) && isAdmin() && isValidCourier(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(courierId) && isAdmin() && isValidCourier(incoming()) &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(courierId) && isAdmin();
+    }
+
+    // ---------- Staff Roles (Admin Only Write; Self or Admin Read) ----------
+    match /staffRoles/{roleKey} {
+      allow get: if isValidId(roleKey) && (
+        isAdmin() || (isVerifiedUser() && roleKey == emailKey())
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(roleKey) && isAdmin() && isValidStaffRole(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(roleKey) && isAdmin() && isValidStaffRole(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(roleKey) && isAdmin();
+    }
+
+    // ---------- Settings ----------
+    match /settings/storefront {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidStorefrontSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /settings/operations {
+      allow get: if isStaffOrAdmin();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidOperationsSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- Counters (Atomic Order Sequence) ----------
+    match /counters/{counterId} {
+      allow get: if isValidId(counterId) && isStaffOrAdmin();
+      allow list: if false;
+      allow create, update: if isValidId(counterId) && isStaffOrAdmin() && isValidCounter(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- Activity Logs (Immutable Audit Trail) ----------
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isStaffOrAdmin() && isValidActivityLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- Connectivity Probe ----------
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

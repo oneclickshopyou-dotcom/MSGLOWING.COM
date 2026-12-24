@@ -1,0 +1,6 @@
+{
+  "name": "MS Glowing",
+  "description": "Sri Lanka's boutique destination for premium handbags, backpacks, wallets, and travel bags with Cash on Delivery and integrated order and courier management.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

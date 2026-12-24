@@ -1,0 +1,48 @@
+{
+  "id": "/",
+  "name": "MS Glowing – Bags & Order Manager",
+  "short_name": "MS Glowing",
+  "description": "Shop premium handbags, backpacks, and wallets in Sri Lanka and manage orders, scanning & courier dispatch.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f5f5",
+  "theme_color": "#121110",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Admin Orders",
+      "short_name": "Orders",
+      "description": "Open MS Glowing Admin & Order Manager",
+      "url": "/#admin",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Storefront",
+      "short_name": "Shop",
+      "description": "Open MS Glowing customer storefront",
+      "url": "/",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    }
+  ]
+}

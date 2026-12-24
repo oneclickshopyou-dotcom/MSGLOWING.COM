@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="MS Glowing">
+  <rect width="128" height="128" rx="28" fill="#141414" />
+  <path d="M46 48v-8c0-9.94 8.06-18 18-18s18 8.06 18 18v8" fill="none" stroke="#C69D3A" stroke-width="5" stroke-linecap="round" />
+  <rect x="28" y="48" width="72" height="54" rx="10" fill="none" stroke="#FAF9F7" stroke-width="5" />
+  <text x="64" y="84" text-anchor="middle" font-family="Georgia, serif" font-size="28" font-weight="600" fill="#C69D3A">MS</text>
+</svg>
