@@ -802,6 +802,50 @@ export function SettingsAndTeamView({
               className="w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg"
             />
           </div>
+
+          <div className="pt-2 border-t border-neutral-100 space-y-2">
+            <label className="block text-xs font-medium text-neutral-700">
+              How should bag colors appear on the website?
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setSf({ ...sf, showColorsAsCards: true })}
+                className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                  sf.showColorsAsCards !== false
+                    ? 'border-neutral-900 bg-neutral-900 text-white'
+                    : 'border-neutral-200 bg-[#faf8f5] text-neutral-800 hover:border-neutral-400'
+                }`}
+              >
+                <p className="text-xs font-semibold">Separate Card Per Color</p>
+                <p
+                  className={`text-[11px] mt-0.5 ${
+                    sf.showColorsAsCards !== false ? 'text-neutral-300' : 'text-neutral-500'
+                  }`}
+                >
+                  Shows Black, White &amp; Pink as 3 separate cards so the shop looks full.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSf({ ...sf, showColorsAsCards: false })}
+                className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                  sf.showColorsAsCards === false
+                    ? 'border-neutral-900 bg-neutral-900 text-white'
+                    : 'border-neutral-200 bg-[#faf8f5] text-neutral-800 hover:border-neutral-400'
+                }`}
+              >
+                <p className="text-xs font-semibold">Grouped (1 Card Per Bag)</p>
+                <p
+                  className={`text-[11px] mt-0.5 ${
+                    sf.showColorsAsCards === false ? 'text-neutral-300' : 'text-neutral-500'
+                  }`}
+                >
+                  Shows 1 card with color dots underneath. Best when you have many bags.
+                </p>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">

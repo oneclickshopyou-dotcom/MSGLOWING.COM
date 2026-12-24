@@ -141,6 +141,7 @@ export interface StorefrontSettings {
   facebookUrl: string;
   deliveryNote: string;
   defaultDeliveryFee: number;
+  showColorsAsCards?: boolean;
   updatedAt?: unknown;
 }
 
@@ -249,6 +250,7 @@ export const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = {
   facebookUrl: 'https://www.facebook.com/profile.php?id=100066614916408',
   deliveryNote: 'Island-wide delivery in 24–48 hours · Cash on Delivery',
   defaultDeliveryFee: 350,
+  showColorsAsCards: true,
 };
 
 export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {

@@ -245,12 +245,13 @@ service cloud.firestore {
 
     function isValidStorefrontSettings(d) {
       return d.keys().hasAll(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'updatedAt']) &&
-        d.keys().hasOnly(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'updatedAt']) &&
+        d.keys().hasOnly(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'showColorsAsCards', 'updatedAt']) &&
         d.shopName is string && d.shopName.size() >= 1 && d.shopName.size() <= 80 &&
         d.whatsappNumber is string && d.whatsappNumber.size() >= 9 && d.whatsappNumber.size() <= 20 &&
         d.facebookUrl is string && d.facebookUrl.size() <= 250 && (d.facebookUrl == '' || d.facebookUrl.matches('^https://.*')) &&
         d.deliveryNote is string && d.deliveryNote.size() <= 160 &&
         d.defaultDeliveryFee is number && d.defaultDeliveryFee >= 0 && d.defaultDeliveryFee <= 100000 &&
+        (!('showColorsAsCards' in d) || d.showColorsAsCards is bool) &&
         d.updatedAt is timestamp;
     }
 

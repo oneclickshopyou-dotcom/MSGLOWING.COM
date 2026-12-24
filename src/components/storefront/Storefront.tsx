@@ -137,6 +137,81 @@ export function Storefront({
       .sort((a, b) => Number(b.featured) - Number(a.featured));
   }, [products, activeCategory, searchTerm]);
 
+  const showColorsAsCards = settings.showColorsAsCards !== false;
+
+  const displayCards = useMemo(() => {
+    if (!showColorsAsCards) {
+      return filteredProducts.map((product) => ({
+        key: product.id,
+        product,
+        variantColor: '',
+        variantImage: '',
+        variantStock: undefined as number | undefined,
+        isSplitCard: false,
+      }));
+    }
+
+    const q = searchTerm.trim().toLowerCase();
+    const out: Array<{
+      key: string;
+      product: Product;
+      variantColor: string;
+      variantImage: string;
+      variantStock: number | undefined;
+      isSplitCard: boolean;
+    }> = [];
+
+    for (const product of filteredProducts) {
+      const variants = product.colorVariants || [];
+      if (variants.length <= 1) {
+        out.push({
+          key: product.id,
+          product,
+          variantColor: variants[0]?.color || '',
+          variantImage: variants[0]?.image || '',
+          variantStock: variants[0]?.stock,
+          isSplitCard: false,
+        });
+        continue;
+      }
+
+      const productFieldsMatch =
+        !q ||
+        product.name.toLowerCase().includes(q) ||
+        product.category.toLowerCase().includes(q) ||
+        (product.material || '').toLowerCase().includes(q) ||
+        (product.description || '').toLowerCase().includes(q);
+
+      const matchingVariants = productFieldsMatch
+        ? variants
+        : variants.filter((v) => v.color.toLowerCase().includes(q));
+
+      const finalVariants = matchingVariants.length > 0 ? matchingVariants : variants;
+
+      for (const v of finalVariants) {
+        out.push({
+          key: `${product.id}::${v.color.toLowerCase()}`,
+          product,
+          variantColor: v.color,
+          variantImage: v.image || '',
+          variantStock: v.stock,
+          isSplitCard: true,
+        });
+      }
+    }
+
+    return out;
+  }, [filteredProducts, showColorsAsCards, searchTerm]);
+
+  const gridClass =
+    displayCards.length === 1
+      ? 'grid grid-cols-1 max-w-sm mx-auto gap-6'
+      : displayCards.length === 2
+        ? 'grid grid-cols-2 max-w-2xl mx-auto gap-x-3.5 gap-y-7 sm:gap-x-6 sm:gap-y-10'
+        : displayCards.length === 3
+          ? 'grid grid-cols-2 lg:grid-cols-3 max-w-5xl mx-auto gap-x-3.5 gap-y-7 sm:gap-x-6 sm:gap-y-10'
+          : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-10 lg:gap-x-7 lg:gap-y-12';
+
   const totalBagCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
   function addToCart(product: Product, qty: number, color?: string, imageOverride?: string) {
@@ -445,7 +520,7 @@ export function Storefront({
                 </div>
               ))}
             </div>
-          ) : filteredProducts.length === 0 ? (
+          ) : displayCards.length === 0 ? (
             <div className="py-16 sm:py-20 px-4 text-center bg-white border border-[#e5dfd3] rounded-2xl">
               <ShoppingBag className="w-10 h-10 text-neutral-300 mx-auto mb-3" strokeWidth={1.25} />
               <h3 className="font-display text-2xl text-neutral-900 mb-1">
@@ -458,23 +533,33 @@ export function Storefront({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-10 lg:gap-x-7 lg:gap-y-12">
-              {filteredProducts.map((product) => {
+            <div className={gridClass}>
+              {displayCards.map((card) => {
+                const { product, isSplitCard } = card;
                 const variants = product.colorVariants || [];
-                const activeColorName = cardActiveColor[product.id] || '';
+                const activeColorName = isSplitCard
+                  ? card.variantColor
+                  : cardActiveColor[product.id] || card.variantColor || '';
                 const activeVariant = activeColorName
                   ? variants.find((v) => v.color === activeColorName)
                   : undefined;
-                const variantImg = safeUrl(activeVariant?.image || '');
+                const variantImg = safeUrl(
+                  (isSplitCard ? card.variantImage : activeVariant?.image) || ''
+                );
                 const imgPrimary = variantImg || safeUrl(product.images?.[0] || '');
                 const imgSecondary = variantImg ? '' : safeUrl(product.images?.[1] || '');
                 const onSale = hasActiveOffer(product);
                 const priceNow = getEffectivePrice(product);
-                const outOfStock = product.stock <= 0;
+                const effectiveStock = isSplitCard
+                  ? typeof card.variantStock === 'number'
+                    ? card.variantStock
+                    : product.stock
+                  : product.stock;
+                const outOfStock = effectiveStock <= 0;
 
                 return (
                   <article
-                    key={product.id}
+                    key={card.key}
                     onClick={() => {
                       setSelectedInitialColor(activeColorName);
                       setSelectedProduct(product);
@@ -535,7 +620,41 @@ export function Storefront({
                         {product.name}
                       </h3>
 
-                      {variants.length > 0 ? (
+                      {isSplitCard ? (
+                        <div className="flex items-center justify-between gap-2 mt-1.5">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-neutral-700 min-w-0">
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/25 shrink-0"
+                              style={{ backgroundColor: getColorSwatchHex(activeColorName) }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{activeColorName}</span>
+                          </span>
+                          {variants.length > 1 && (
+                            <span className="inline-flex items-center gap-1 shrink-0">
+                              {variants.slice(0, 5).map((v) => (
+                                <button
+                                  key={v.color}
+                                  type="button"
+                                  title={`View ${v.color}`}
+                                  aria-label={`View ${product.name} in ${v.color}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedInitialColor(v.color);
+                                    setSelectedProduct(product);
+                                  }}
+                                  className={`w-2.5 h-2.5 rounded-full border cursor-pointer transition-transform hover:scale-125 ${
+                                    v.color === activeColorName
+                                      ? 'border-[#121110] scale-110'
+                                      : 'border-black/20 opacity-60 hover:opacity-100'
+                                  }`}
+                                  style={{ backgroundColor: getColorSwatchHex(v.color) }}
+                                />
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                      ) : variants.length > 0 ? (
                         <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                           {variants.slice(0, 6).map((v) => {
                             const isSelected = activeColorName

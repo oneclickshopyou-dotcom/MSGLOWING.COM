@@ -1317,6 +1317,7 @@ export async function saveStorefrontSettings(data: StorefrontSettings): Promise<
       facebookUrl: data.facebookUrl.trim().slice(0, 250),
       deliveryNote: data.deliveryNote.trim().slice(0, 160),
       defaultDeliveryFee: Math.max(0, Number(data.defaultDeliveryFee) || 0),
+      showColorsAsCards: data.showColorsAsCards !== false,
       updatedAt: serverTimestamp(),
     });
     await logActivity('settings_storefront', 'Updated storefront settings');
