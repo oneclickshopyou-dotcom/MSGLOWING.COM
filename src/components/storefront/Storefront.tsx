@@ -663,8 +663,10 @@ export function Storefront({
         </div>
 
         <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pr-20 sm:pr-24 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left text-xs text-neutral-400">
-            <p>© {new Date().getFullYear()} {settings.shopName}. All rights reserved.</p>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:pb-6 sm:pr-44 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+            <p className="text-xs text-neutral-400">
+              © {new Date().getFullYear()} {settings.shopName}. All rights reserved.
+            </p>
             <a
               href={buildWhatsAppUrl(
                 DEVELOPER_PHONE_RAW,
@@ -672,11 +674,13 @@ export function Storefront({
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-neutral-300 hover:text-[#25D366] transition-colors"
+              className="flex flex-col items-center sm:items-end gap-0.5 text-xs text-neutral-400 hover:text-[#d4b263] transition-colors leading-relaxed"
             >
-              <WhatsAppIcon className="w-4 h-4 text-[#25D366] shrink-0" />
               <span>
-                Developed by <strong className="font-medium text-white">{DEVELOPER_NAME}</strong> - {DEVELOPER_PHONE_DISPLAY}
+                Developed by <strong className="font-medium text-neutral-200">{DEVELOPER_NAME}</strong>
+              </span>
+              <span className="font-mono text-[11px] tracking-wide text-neutral-300 tabular-nums">
+                {DEVELOPER_PHONE_DISPLAY}
               </span>
             </a>
           </div>

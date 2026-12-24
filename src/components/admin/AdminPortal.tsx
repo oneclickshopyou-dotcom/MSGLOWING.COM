@@ -37,7 +37,6 @@ import {
   Menu,
 } from 'lucide-react';
 
-import { WhatsAppIcon } from '../BrandIcons';
 import { auth, db, googleProvider } from '../../lib/firebase';
 import {
   ActivityLog,
@@ -663,11 +662,13 @@ export function AdminPortal({
             )}
             target="_blank"
             rel="noopener noreferrer"
-            className="pt-3 border-t border-neutral-100 inline-flex items-center justify-center gap-1.5 text-[11px] text-neutral-500 hover:text-emerald-700 transition-colors w-full"
+            className="pt-3 border-t border-neutral-100 flex flex-col items-center gap-0.5 text-[11px] text-neutral-500 hover:text-neutral-900 transition-colors w-full leading-relaxed"
           >
-            <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
             <span>
-              Developed by <strong className="font-medium text-neutral-700">{DEVELOPER_NAME}</strong> - {DEVELOPER_PHONE_DISPLAY}
+              Developed by <strong className="font-medium text-neutral-800">{DEVELOPER_NAME}</strong>
+            </span>
+            <span className="font-mono text-[11px] text-neutral-600 tabular-nums">
+              {DEVELOPER_PHONE_DISPLAY}
             </span>
           </a>
         </div>
@@ -801,12 +802,10 @@ export function AdminPortal({
             )}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[10px] text-neutral-400 hover:text-[#25D366] transition-colors leading-snug"
+            className="flex flex-col px-3 pt-2 pb-1 text-[10px] text-neutral-400 hover:text-amber-300 transition-colors leading-relaxed"
           >
-            <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
-            <span>
-              {DEVELOPER_NAME} - {DEVELOPER_PHONE_DISPLAY}
-            </span>
+            <span>Developed by {DEVELOPER_NAME}</span>
+            <span className="font-mono tabular-nums text-neutral-500">{DEVELOPER_PHONE_DISPLAY}</span>
           </a>
         </div>
       </aside>
@@ -1862,12 +1861,10 @@ export function AdminPortal({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 text-[11px] text-neutral-500 hover:text-emerald-700 pt-1"
+                className="flex flex-col items-center gap-0.5 text-[11px] text-neutral-500 hover:text-neutral-900 pt-1 leading-relaxed"
               >
-                <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366] shrink-0" />
-                <span>
-                  Developed by {DEVELOPER_NAME} - {DEVELOPER_PHONE_DISPLAY}
-                </span>
+                <span>Developed by {DEVELOPER_NAME}</span>
+                <span className="font-mono text-[11px] tabular-nums">{DEVELOPER_PHONE_DISPLAY}</span>
               </a>
             </div>
           </div>
