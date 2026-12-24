@@ -15,8 +15,13 @@ import {
   computeNextAvailableWaybill,
   computeNextWaybillFromOrders,
   computeRangeStats,
+  extractItemColor,
+  formatItemNameWithColor,
   formatRs,
+  getColorSwatchHex,
   getEffectivePrice,
+  getProductColorOptions,
+  safeUrl,
 } from '../../utils/formatters';
 import { parseWhatsAppOrder } from '../../utils/whatsappParser';
 import {
@@ -82,6 +87,7 @@ export function OrderFormModal({
   // Item builder state
   const [selectedProductId, setSelectedProductId] = useState('');
   const [itemName, setItemName] = useState('');
+  const [itemColor, setItemColor] = useState('');
   const [itemQty, setItemQty] = useState(1);
   const [itemPrice, setItemPrice] = useState(0);
   const [itemCost, setItemCost] = useState(0);
@@ -156,6 +162,7 @@ export function OrderFormModal({
     }
     setSelectedProductId('');
     setItemName('');
+    setItemColor('');
     setItemQty(1);
     setItemPrice(0);
     setItemCost(0);
@@ -186,14 +193,28 @@ export function OrderFormModal({
   const totalCost = items.reduce((sum, i) => sum + i.unitCost * i.qty, 0);
   const codAmount = subtotal + Number(courierCharge || 0) + (isAdmin ? Number(extraCharge || 0) : 0);
   const estimatedProfit = subtotal - totalCost;
+  const selectedProduct = products.find((x) => x.id === selectedProductId) || null;
+  const selectedProductColors = selectedProduct ? getProductColorOptions(selectedProduct) : [];
+  const selectedColorOption =
+    selectedProductColors.find(
+      (opt) => opt.color.toLowerCase() === itemColor.trim().toLowerCase()
+    ) || null;
 
   function handleSelectProduct(productId: string) {
     setSelectedProductId(productId);
     const p = products.find((x) => x.id === productId);
     if (p) {
+      const colorOpts = getProductColorOptions(p);
+      const firstInStock = colorOpts.find((c) => c.stock === undefined || c.stock > 0);
       setItemName(p.name);
+      setItemColor(firstInStock?.color || colorOpts[0]?.color || '');
       setItemPrice(getEffectivePrice(p));
       setItemCost(isAdmin ? productCosts[p.id] || 0 : 0);
+    } else {
+      setItemName('');
+      setItemColor('');
+      setItemPrice(0);
+      setItemCost(0);
     }
   }
 
@@ -220,11 +241,12 @@ export function OrderFormModal({
       onNotify('Price cannot be negative.', 'error');
       return;
     }
+    const finalName = formatItemNameWithColor(itemName, itemColor);
     setItems((prev) => [
       ...prev,
       {
         productId: selectedProductId,
-        name: itemName.trim().slice(0, 120),
+        name: finalName,
         qty: Math.max(1, Math.min(999, Math.floor(Number(itemQty) || 1))),
         unitPrice: Number(itemPrice) || 0,
         unitCost: isAdmin ? Number(itemCost) || 0 : 0,
@@ -232,6 +254,7 @@ export function OrderFormModal({
     ]);
     setSelectedProductId('');
     setItemName('');
+    setItemColor('');
     setItemQty(1);
     setItemPrice(0);
     setItemCost(0);
@@ -342,7 +365,7 @@ export function OrderFormModal({
       finalItems = [
         {
           productId: selectedProductId,
-          name: itemName.trim().slice(0, 120),
+          name: formatItemNameWithColor(itemName, itemColor),
           qty: Math.max(1, Math.min(999, Math.floor(Number(itemQty) || 1))),
           unitPrice: Number(itemPrice) || 0,
           unitCost: isAdmin ? Number(itemCost) || 0 : 0,
@@ -392,17 +415,17 @@ export function OrderFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-[120] bg-neutral-950/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[120] bg-neutral-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="w-full max-w-3xl bg-white rounded-2xl border border-neutral-200 max-h-[92vh] flex flex-col overflow-hidden"
+        className="w-full max-w-3xl bg-white rounded-t-2xl sm:rounded-2xl border border-neutral-200 max-h-[92dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200">
-          <h2 className="font-display text-2xl text-neutral-900">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-neutral-200 shrink-0">
+          <h2 className="font-display text-xl sm:text-2xl text-neutral-900">
             {editingOrder ? `Edit Order · ${editingOrder.orderNumber}` : 'New Order'}
           </h2>
           <div className="flex items-center gap-2">
@@ -412,7 +435,8 @@ export function OrderFormModal({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-neutral-300 rounded-lg hover:bg-neutral-50 cursor-pointer whitespace-nowrap"
             >
               <ClipboardPaste className="w-3.5 h-3.5" />
-              <span>Paste WhatsApp</span>
+              <span className="hidden sm:inline">Paste WhatsApp</span>
+              <span className="sm:hidden">Paste</span>
             </button>
             <button
               type="button"
@@ -425,7 +449,7 @@ export function OrderFormModal({
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="overflow-y-auto p-6 space-y-6">
+        <form onSubmit={handleSave} className="overflow-y-auto p-4 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-6">
           {showParser && (
             <div className="p-4 bg-[#f2efea] rounded-xl space-y-3 border border-neutral-200">
               <p className="text-xs font-medium text-neutral-700">
@@ -694,110 +718,245 @@ export function OrderFormModal({
               Items ({items.length})
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-[#f8fafc] p-3.5 rounded-xl border border-neutral-200">
-              <div className="sm:col-span-5">
-                <label className="block text-xs font-medium text-neutral-600 mb-1">
-                  Pick from Catalog
-                </label>
-                <select
-                  value={selectedProductId}
-                  onChange={(e) => handleSelectProduct(e.target.value)}
-                  className="w-full px-2.5 py-2 text-sm bg-white border border-neutral-300 rounded-lg"
-                >
-                  <option value="">Custom item...</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.stock} left · {formatRs(getEffectivePrice(p))})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="sm:col-span-4">
-                <label className="block text-xs font-medium text-neutral-600 mb-1">
-                  Item Name
-                </label>
-                <input
-                  type="text"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  placeholder="Bag name"
-                  className="w-full px-2.5 py-2 text-sm bg-white border border-neutral-300 rounded-lg"
-                />
-              </div>
-              <div className="sm:col-span-1">
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Qty</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={999}
-                  value={itemQty}
-                  onChange={(e) => setItemQty(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full px-2 py-2 text-sm tabular-nums bg-white border border-neutral-300 rounded-lg"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Price</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={itemPrice}
-                  onChange={(e) => setItemPrice(Number(e.target.value) || 0)}
-                  className="w-full px-2.5 py-2 text-sm tabular-nums bg-white border border-neutral-300 rounded-lg"
-                />
-              </div>
-              {isAdmin && (
-                <div className="sm:col-span-3">
+            <div className="bg-[#f8fafc] p-3.5 rounded-xl border border-neutral-200 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="col-span-2 sm:col-span-5">
                   <label className="block text-xs font-medium text-neutral-600 mb-1">
-                    Unit Cost (Admin)
+                    Pick from Catalog
                   </label>
+                  <select
+                    value={selectedProductId}
+                    onChange={(e) => handleSelectProduct(e.target.value)}
+                    className="w-full px-2.5 py-2 text-sm bg-white border border-neutral-300 rounded-lg"
+                  >
+                    <option value="">Custom item...</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.stock} left · {formatRs(getEffectivePrice(p))})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-span-2 sm:col-span-4">
+                  <label className="block text-xs font-medium text-neutral-600 mb-1">
+                    Item Name
+                  </label>
+                  <input
+                    type="text"
+                    value={itemName}
+                    onChange={(e) => setItemName(e.target.value)}
+                    placeholder="Bag name"
+                    className="w-full px-2.5 py-2 text-sm bg-white border border-neutral-300 rounded-lg"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-1">
+                  <label className="block text-xs font-medium text-neutral-600 mb-1">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={itemQty}
+                    onChange={(e) => setItemQty(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full px-2 py-2 text-sm tabular-nums bg-white border border-neutral-300 rounded-lg"
+                  />
+                </div>
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="block text-xs font-medium text-neutral-600 mb-1">Price</label>
                   <input
                     type="number"
                     min={0}
-                    value={itemCost}
-                    onChange={(e) => setItemCost(Number(e.target.value) || 0)}
+                    value={itemPrice}
+                    onChange={(e) => setItemPrice(Number(e.target.value) || 0)}
                     className="w-full px-2.5 py-2 text-sm tabular-nums bg-white border border-neutral-300 rounded-lg"
                   />
                 </div>
+              </div>
+
+              {/* Color Selection (Catalog Swatches or Custom Color) */}
+              {selectedProductColors.length > 0 ? (
+                <div className="p-3 bg-white border border-neutral-200 rounded-lg space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-neutral-800">
+                      Select Color
+                      {itemColor ? (
+                        <span className="font-normal text-neutral-500"> · {itemColor}</span>
+                      ) : null}
+                    </span>
+                    {selectedColorOption && selectedColorOption.stock !== undefined && (
+                      <span
+                        className={`text-[11px] font-medium tabular-nums ${
+                          selectedColorOption.stock === 0
+                            ? 'text-rose-600'
+                            : itemQty > selectedColorOption.stock
+                              ? 'text-amber-700'
+                              : 'text-emerald-700'
+                        }`}
+                      >
+                        {selectedColorOption.stock === 0
+                          ? 'Out of stock'
+                          : `${selectedColorOption.stock} left`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {selectedColorOption?.image && safeUrl(selectedColorOption.image) && (
+                      <img
+                        src={safeUrl(selectedColorOption.image)}
+                        alt={selectedColorOption.color}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-lg object-cover border border-neutral-200 shrink-0 bg-[#f2efea]"
+                      />
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {selectedProductColors.map((opt) => {
+                        const active = opt.color.toLowerCase() === itemColor.trim().toLowerCase();
+                        return (
+                          <button
+                            key={opt.color}
+                            type="button"
+                            onClick={() => setItemColor(opt.color)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-neutral-900 text-white border-neutral-900'
+                                : 'bg-white text-neutral-800 border-neutral-300 hover:bg-neutral-50'
+                            }`}
+                          >
+                            <span
+                              className={`w-3 h-3 rounded-full shrink-0 border ${
+                                active ? 'border-white/50' : 'border-black/20'
+                              }`}
+                              style={{ backgroundColor: getColorSwatchHex(opt.color) }}
+                              aria-hidden="true"
+                            />
+                            <span>{opt.color}</span>
+                            {opt.stock !== undefined && (
+                              <span
+                                className={`text-[10px] tabular-nums ${
+                                  active ? 'text-neutral-300' : 'text-neutral-400'
+                                }`}
+                              >
+                                ({opt.stock})
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Color (optional)
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                    <input
+                      type="text"
+                      value={itemColor}
+                      onChange={(e) => setItemColor(e.target.value)}
+                      placeholder="e.g. Black, White, Pink"
+                      className="w-full sm:w-48 px-2.5 py-2 text-sm bg-white border border-neutral-300 rounded-lg"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Black', 'White', 'Pink', 'Brown', 'Beige'].map((c) => {
+                        const active = itemColor.trim().toLowerCase() === c.toLowerCase();
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setItemColor(active ? '' : c)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer ${
+                              active
+                                ? 'bg-neutral-900 text-white border-neutral-900'
+                                : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'
+                            }`}
+                          >
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full border ${
+                                active ? 'border-white/50' : 'border-black/20'
+                              }`}
+                              style={{ backgroundColor: getColorSwatchHex(c) }}
+                              aria-hidden="true"
+                            />
+                            <span>{c}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               )}
-              <div className={isAdmin ? 'sm:col-span-9 flex justify-end' : 'sm:col-span-12 flex justify-end'}>
-                <button
-                  type="button"
-                  onClick={handleAddLineItem}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Line Item</span>
-                </button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                {isAdmin && (
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-medium text-neutral-600 mb-1">
+                      Unit Cost (Admin)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={itemCost}
+                      onChange={(e) => setItemCost(Number(e.target.value) || 0)}
+                      className="w-full px-2.5 py-2 text-sm tabular-nums bg-white border border-neutral-300 rounded-lg"
+                    />
+                  </div>
+                )}
+                <div className={isAdmin ? 'sm:col-span-8 flex justify-end' : 'sm:col-span-12 flex justify-end'}>
+                  <button
+                    type="button"
+                    onClick={handleAddLineItem}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Line Item</span>
+                  </button>
+                </div>
               </div>
             </div>
 
             {items.length > 0 && (
               <div className="divide-y divide-neutral-200 border border-neutral-200 rounded-xl overflow-hidden">
-                {items.map((item, idx) => (
-                  <div
-                    key={`${item.productId}-${idx}`}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm bg-white"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-neutral-900 truncate">{item.name}</p>
-                      <p className="text-xs text-neutral-500 tabular-nums">
-                        {item.qty} × {formatRs(item.unitPrice)}
-                        {isAdmin && ` · Cost ${formatRs(item.unitCost)}`}
-                      </p>
-                    </div>
-                    <span className="font-semibold text-neutral-900 tabular-nums shrink-0">
-                      {formatRs(item.qty * item.unitPrice)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                      aria-label={`Remove ${item.name}`}
-                      className="text-neutral-400 hover:text-rose-600 cursor-pointer"
+                {items.map((item, idx) => {
+                  const parsed = extractItemColor(item.name);
+                  return (
+                    <div
+                      key={`${item.productId}-${idx}`}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm bg-white"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium text-neutral-900 truncate">{parsed.baseName}</p>
+                          {parsed.color && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 text-[11px] font-medium text-neutral-800">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                                style={{ backgroundColor: getColorSwatchHex(parsed.color) }}
+                                aria-hidden="true"
+                              />
+                              <span>{parsed.color}</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-neutral-500 tabular-nums mt-0.5">
+                          {item.qty} × {formatRs(item.unitPrice)}
+                          {isAdmin && ` · Cost ${formatRs(item.unitCost)}`}
+                        </p>
+                      </div>
+                      <span className="font-semibold text-neutral-900 tabular-nums shrink-0">
+                        {formatRs(item.qty * item.unitPrice)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`Remove ${item.name}`}
+                        className="text-neutral-400 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

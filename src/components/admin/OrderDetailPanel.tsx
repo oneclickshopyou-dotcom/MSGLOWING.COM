@@ -22,9 +22,11 @@ import {
   buildWhatsAppUrl,
   computeNextAvailableWaybill,
   computeNextWaybillFromOrders,
+  extractItemColor,
   fillWhatsAppTemplate,
   formatDateTime,
   formatRs,
+  getColorSwatchHex,
 } from '../../utils/formatters';
 import { singleOrderToCourierText } from '../../utils/excelExport';
 import {
@@ -456,23 +458,38 @@ export function OrderDetailPanel({
               Order Items ({order.totalQty})
             </h3>
             <div className="border border-neutral-200 rounded-xl divide-y divide-neutral-200">
-              {order.items.map((item, idx) => (
-                <div
-                  key={`${item.productId}-${idx}`}
-                  className="flex justify-between items-center gap-3 px-4 py-2.5 text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-neutral-900 truncate">{item.name}</p>
-                    <p className="text-xs text-neutral-500 tabular-nums">
-                      {item.qty} × {formatRs(item.unitPrice)}
-                      {isAdmin && ` · Unit cost ${formatRs(item.unitCost)}`}
-                    </p>
+              {order.items.map((item, idx) => {
+                const parsed = extractItemColor(item.name);
+                return (
+                  <div
+                    key={`${item.productId}-${idx}`}
+                    className="flex justify-between items-center gap-3 px-4 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium text-neutral-900">{parsed.baseName}</p>
+                        {parsed.color && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 text-[11px] font-medium text-neutral-800 shrink-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                              style={{ backgroundColor: getColorSwatchHex(parsed.color) }}
+                              aria-hidden="true"
+                            />
+                            <span>{parsed.color}</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-neutral-500 tabular-nums mt-0.5">
+                        {item.qty} × {formatRs(item.unitPrice)}
+                        {isAdmin && ` · Unit cost ${formatRs(item.unitCost)}`}
+                      </p>
+                    </div>
+                    <span className="font-medium tabular-nums shrink-0">
+                      {formatRs(item.qty * item.unitPrice)}
+                    </span>
                   </div>
-                  <span className="font-medium tabular-nums shrink-0">
-                    {formatRs(item.qty * item.unitPrice)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

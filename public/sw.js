@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ms-glowing-shell-v4';
+const CACHE_NAME = 'ms-glowing-shell-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -72,12 +72,17 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = new URL('#admin', self.registration.scope).href;
+  const rawTarget = event.notification.data && event.notification.data.url
+    ? event.notification.data.url
+    : './#admin';
+  const targetUrl = new URL(rawTarget, self.registration.scope).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ('focus' in client) {
-          client.navigate(targetUrl);
+          if ('navigate' in client) {
+            client.navigate(targetUrl).catch(() => undefined);
+          }
           return client.focus();
         }
       }

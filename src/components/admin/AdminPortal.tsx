@@ -71,16 +71,19 @@ import {
 import { extractFriendlyErrorMessage, handleFirestoreError, OperationType } from '../../lib/firestoreErrors';
 import {
   buildWhatsAppUrl,
+  extractItemColor,
   fillWhatsAppTemplate,
   formatDateTime,
   formatRs,
+  getColorSwatchHex,
   timestampToMillis,
 } from '../../utils/formatters';
 import {
   registerNotificationSW,
   requestOrderNotificationPermission,
+  sendTestOrderNotification,
   triggerOrderNotification,
-  playOrderChime,
+  unlockOrderAudio,
 } from '../../utils/notifications';
 import { OrderFormModal } from './OrderFormModal';
 import { OrderDetailPanel } from './OrderDetailPanel';
@@ -558,15 +561,25 @@ export function AdminPortal({
   );
 
   async function handleEnableNotifications() {
+    unlockOrderAudio();
     const result = await requestOrderNotificationPermission();
     setNotifPermission(result);
     if (result === 'granted') {
-      playOrderChime();
-      onNotify('Order alerts enabled with sound & mobile notifications.', 'success');
+      await sendTestOrderNotification();
+      onNotify('Order alerts enabled! A test alert was just sent.', 'success');
     } else if (result === 'denied') {
       onNotify('Notifications are blocked in browser settings. Enable them to get mobile alerts.', 'info');
     } else {
       onNotify('This browser does not support native push notifications. Chime alerts stay active while open.', 'info');
+    }
+  }
+
+  async function handleTestNotification() {
+    const shown = await sendTestOrderNotification();
+    if (shown) {
+      onNotify('Test alert sent with sound & notification.', 'success');
+    } else {
+      onNotify('Sound tested. Allow browser notifications to see popup alerts on phone.', 'info');
     }
   }
 
@@ -635,11 +648,11 @@ export function AdminPortal({
             </div>
             <div>
               <p className="font-display text-3xl text-neutral-900">MS Glowing</p>
-              <p className="text-sm text-neutral-500 mt-0.5">Order &amp; Courier Management Portal</p>
+              <p className="text-sm text-neutral-500 mt-0.5">Order Manager App</p>
             </div>
           </div>
           <p className="text-xs text-neutral-600 leading-relaxed">
-            Sign in with your authorized Google account to manage orders, inventory, waybills, and courier Excel exports.
+            Sign in with your authorized Google account to manage orders, colors, inventory, waybills, and courier exports.
           </p>
           <button
             type="button"
@@ -778,7 +791,7 @@ export function AdminPortal({
         </nav>
 
         <div className="p-3 border-t border-neutral-800 space-y-1">
-          <PWAInstallButton variant="sidebar" label="Install Mobile App" />
+          <PWAInstallButton variant="sidebar" label="Install Order App" />
           <button
             type="button"
             onClick={onBackToStore}
@@ -840,18 +853,18 @@ export function AdminPortal({
             <PWAInstallButton variant="header" label="Install App" />
             <button
               type="button"
-              onClick={handleEnableNotifications}
+              onClick={notifPermission === 'granted' ? handleTestNotification : handleEnableNotifications}
               title={
                 notifPermission === 'granted'
-                  ? 'Order alerts enabled'
+                  ? 'Alerts enabled — tap to send a test notification'
                   : 'Enable mobile & sound alerts for new orders'
               }
               className={`p-2 border rounded-lg cursor-pointer transition-colors ${
                 notifPermission === 'granted'
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                  : 'border-neutral-300 text-neutral-600 hover:bg-neutral-50'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                  : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
               }`}
-              aria-label="Toggle order notifications"
+              aria-label={notifPermission === 'granted' ? 'Send test order alert' : 'Enable order notifications'}
             >
               {notifPermission === 'granted' ? (
                 <BellRing className="w-4 h-4" />
@@ -884,6 +897,34 @@ export function AdminPortal({
         </header>
 
         <main className="flex-1 px-4 md:px-8 py-6 max-w-6xl w-full mx-auto">
+          {(tab === 'dashboard' || tab === 'orders') && notifPermission !== 'granted' && (
+            <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <Bell className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">
+                    {notifPermission === 'denied'
+                      ? 'Order notifications are blocked in browser settings.'
+                      : 'Enable New Order Alerts'}
+                  </p>
+                  <p className="text-amber-900/80 mt-0.5">
+                    {notifPermission === 'denied'
+                      ? 'Allow Notifications for this site in your phone/browser settings to hear alerts while the Order App is open.'
+                      : 'Tap Enable Alerts to get sound & popup alerts whenever a new order arrives while this app is open.'}
+                  </p>
+                </div>
+              </div>
+              {notifPermission !== 'denied' && notifPermission !== 'unsupported' && (
+                <button
+                  type="button"
+                  onClick={handleEnableNotifications}
+                  className="px-3.5 py-2 bg-neutral-900 text-white font-medium rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Enable Alerts
+                </button>
+              )}
+            </div>
+          )}
           {tab === 'dashboard' && (
             <div className="space-y-6">
               {/* Quick Scan & Customer Lookup Shortcut */}
@@ -1006,6 +1047,27 @@ export function AdminPortal({
                               <p className="text-xs text-neutral-500 truncate tabular-nums">
                                 {o.description} · COD {formatRs(o.codAmount)}
                               </p>
+                              {o.items?.some((it) => extractItemColor(it.name).color) && (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {o.items.map((it, idx) => {
+                                    const parsed = extractItemColor(it.name);
+                                    if (!parsed.color) return null;
+                                    return (
+                                      <span
+                                        key={`${o.id}-lkc-${idx}`}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200 text-[10px] font-medium text-neutral-800"
+                                      >
+                                        <span
+                                          className="w-2 h-2 rounded-full border border-black/20 shrink-0"
+                                          style={{ backgroundColor: getColorSwatchHex(parsed.color) }}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{parsed.color}</span>
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
                             <a
                               href={getDirectOrderWhatsAppUrl(o)}
@@ -1092,6 +1154,27 @@ export function AdminPortal({
                           <p className="text-xs text-neutral-600 truncate">
                             {o.description}
                           </p>
+                          {o.items?.some((it) => extractItemColor(it.name).color) && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {o.items.map((it, idx) => {
+                                const parsed = extractItemColor(it.name);
+                                if (!parsed.color) return null;
+                                return (
+                                  <span
+                                    key={`${o.id}-qkc-${idx}`}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-amber-300 text-[10px] font-medium text-neutral-800"
+                                  >
+                                    <span
+                                      className="w-2 h-2 rounded-full border border-black/20 shrink-0"
+                                      style={{ backgroundColor: getColorSwatchHex(parsed.color) }}
+                                      aria-hidden="true"
+                                    />
+                                    <span>{parsed.color}</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                         <span className="font-mono text-sm font-semibold text-neutral-900 tabular-nums shrink-0">
                           {formatRs(o.codAmount)}
@@ -1231,19 +1314,34 @@ export function AdminPortal({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
-                        {packingSummary.items.map((item) => (
-                          <tr key={item.name} className="hover:bg-neutral-50">
-                            <td className="px-5 py-3 font-medium text-neutral-900">
-                              {item.name}
-                            </td>
-                            <td className="px-5 py-3 text-right font-semibold text-neutral-900 tabular-nums">
-                              {item.totalQty} pcs
-                            </td>
-                            <td className="px-5 py-3 text-xs text-neutral-600 font-mono">
-                              {item.orderRefs.join(', ')}
-                            </td>
-                          </tr>
-                        ))}
+                        {packingSummary.items.map((item) => {
+                          const parsed = extractItemColor(item.name);
+                          return (
+                            <tr key={item.name} className="hover:bg-neutral-50">
+                              <td className="px-5 py-3 font-medium text-neutral-900">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span>{parsed.baseName}</span>
+                                  {parsed.color && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 text-[11px] font-medium text-neutral-800">
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                                        style={{ backgroundColor: getColorSwatchHex(parsed.color) }}
+                                        aria-hidden="true"
+                                      />
+                                      <span>{parsed.color}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-5 py-3 text-right font-semibold text-neutral-900 tabular-nums">
+                                {item.totalQty} pcs
+                              </td>
+                              <td className="px-5 py-3 text-xs text-neutral-600 font-mono">
+                                {item.orderRefs.join(', ')}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1618,9 +1716,28 @@ export function AdminPortal({
                               <p className="text-xs text-neutral-700 truncate max-w-[220px]">
                                 {order.description}
                               </p>
-                              <p className="text-xs text-neutral-400 tabular-nums">
-                                {order.totalQty} item(s)
-                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span className="text-[11px] text-neutral-400 tabular-nums">
+                                  {order.totalQty} item(s)
+                                </span>
+                                {order.items?.map((it, idx) => {
+                                  const parsed = extractItemColor(it.name);
+                                  if (!parsed.color) return null;
+                                  return (
+                                    <span
+                                      key={`${order.id}-tblc-${idx}`}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200 text-[10px] font-medium text-neutral-800"
+                                    >
+                                      <span
+                                        className="w-2 h-2 rounded-full border border-black/20 shrink-0"
+                                        style={{ backgroundColor: getColorSwatchHex(parsed.color) }}
+                                        aria-hidden="true"
+                                      />
+                                      <span>{parsed.color}</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               <span
@@ -1819,6 +1936,31 @@ export function AdminPortal({
             </div>
 
             <div className="border-t border-neutral-100 pt-3 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  if (notifPermission === 'granted') {
+                    void handleTestNotification();
+                  } else {
+                    void handleEnableNotifications();
+                  }
+                }}
+                className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 border rounded-lg text-xs font-medium cursor-pointer ${
+                  notifPermission === 'granted'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-300 bg-amber-50 text-amber-900'
+                }`}
+              >
+                {notifPermission === 'granted' ? (
+                  <BellRing className="w-3.5 h-3.5" />
+                ) : (
+                  <Bell className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {notifPermission === 'granted' ? 'Send Test Order Alert' : 'Enable Order Alerts'}
+                </span>
+              </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"

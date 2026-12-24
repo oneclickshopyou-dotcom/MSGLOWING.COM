@@ -15,10 +15,21 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { Storefront } from './components/storefront/Storefront';
 import { AdminPortal } from './components/admin/AdminPortal';
 
+function resolveInitialView(): 'store' | 'admin' {
+  if (typeof window === 'undefined') return 'store';
+  const hash = window.location.hash.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  if (hash === '#admin') return 'admin';
+  if (hash === '#store' || params.get('view') === 'store') return 'store';
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  if (isStandalone) return 'admin';
+  return 'store';
+}
+
 function AppContent() {
-  const [view, setView] = useState<'store' | 'admin'>(() =>
-    window.location.hash === '#admin' ? 'admin' : 'store'
-  );
+  const [view, setView] = useState<'store' | 'admin'>(resolveInitialView);
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<StorefrontSettings>(
     DEFAULT_STOREFRONT_SETTINGS
@@ -55,7 +66,20 @@ function AppContent() {
 
   useEffect(() => {
     function handleHashChange() {
-      setView(window.location.hash === '#admin' ? 'admin' : 'store');
+      const hash = window.location.hash.toLowerCase();
+      if (hash === '#admin') {
+        setView('admin');
+      } else if (hash === '#store' || hash === '') {
+        const params = new URLSearchParams(window.location.search);
+        const isStandalone =
+          window.matchMedia?.('(display-mode: standalone)').matches ||
+          (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+        if (isStandalone && hash !== '#store' && params.get('view') !== 'store') {
+          setView('admin');
+        } else {
+          setView('store');
+        }
+      }
     }
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -68,7 +92,7 @@ function AppContent() {
   }
 
   function backToStore() {
-    window.location.hash = '';
+    window.location.hash = 'store';
     setView('store');
     loadStoreData();
     window.scrollTo({ top: 0, behavior: 'auto' });

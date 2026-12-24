@@ -106,6 +106,50 @@ export function getCartItemKey(item: { productId: string; color?: string }): str
   return `${item.productId}::${(item.color || '').trim().toLowerCase()}`;
 }
 
+export function extractItemColor(name: string): { baseName: string; color: string } {
+  const trimmed = (name || '').trim();
+  const match = trimmed.match(/^(.*?)\s*\(([^()]{1,32})\)$/);
+  if (!match) return { baseName: trimmed, color: '' };
+  const baseName = match[1].trim();
+  const candidate = match[2].trim();
+  // Skip parenthetical notes that look like prices or quantities
+  if (!baseName || /\d/.test(candidate) || /^(pcs|qty|rs)\b/i.test(candidate)) {
+    return { baseName: trimmed, color: '' };
+  }
+  return { baseName, color: candidate };
+}
+
+export function formatItemNameWithColor(name: string, color?: string): string {
+  const trimmedName = (name || '').trim();
+  const trimmedColor = (color || '').trim();
+  if (!trimmedColor) return trimmedName.slice(0, 120);
+  const existing = extractItemColor(trimmedName);
+  const base = existing.color ? existing.baseName : trimmedName;
+  return `${base} (${trimmedColor})`.slice(0, 120);
+}
+
+export function getProductColorOptions(
+  product: Pick<Product, 'colorVariants' | 'colors' | 'images'>
+): Array<{ color: string; image: string; stock?: number }> {
+  if (Array.isArray(product.colorVariants) && product.colorVariants.length > 0) {
+    return product.colorVariants
+      .filter((v) => v && String(v.color || '').trim())
+      .map((v) => ({
+        color: String(v.color).trim(),
+        image: v.image || product.images?.[0] || '',
+        stock: typeof v.stock === 'number' ? v.stock : undefined,
+      }));
+  }
+  const rawColors = String(product.colors || '')
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean);
+  return rawColors.map((color) => ({
+    color,
+    image: product.images?.[0] || '',
+  }));
+}
+
 export function getColorSwatchHex(colorName: string): string {
   const raw = (colorName || '').trim().toLowerCase();
   if (!raw) return '#8c8276';
