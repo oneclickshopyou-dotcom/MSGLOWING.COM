@@ -1487,7 +1487,7 @@ export async function clearDatabaseData(
     }
 
     if (options.resetOrderCounter) {
-      await setDoc(doc(db, 'counters', 'orders'), {
+      await setDoc(doc(db, 'counters', 'orderNumber'), {
         next: 1001,
         updatedAt: serverTimestamp(),
       });

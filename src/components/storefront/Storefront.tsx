@@ -421,27 +421,33 @@ export function Storefront({
             />
           </div>
 
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            {/* Mobile / Tablet Featured Bags Visual */}
-            <div className="lg:hidden pt-4 sm:pt-6">
-              <div className="relative rounded-2xl overflow-hidden bg-[#f4efe7] border border-[#e3d9c5] aspect-[4/3] sm:aspect-[16/9] shadow-lg shadow-[#6c5525]/10">
+          <div className="relative max-w-7xl mx-auto px-0 lg:px-8">
+            {/* Mobile / Tablet Featured Bags Visual with Smooth Bottom Ivory Fade */}
+            <div className="lg:hidden relative">
+              <div className="relative w-full h-[330px] sm:h-[420px] overflow-hidden bg-[#f4efe7]">
                 <img
                   src={HERO_IMAGE}
                   alt="MS Glowing signature crescent shoulder handbags in Black, Dusty Pink, and Pearl White with silk scarf bows"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-[72%_center] hero-ken-burns"
+                  className="w-full h-full object-cover object-[72%_28%] hero-ken-burns"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#faf7f2]/35 via-transparent to-transparent pointer-events-none" />
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, rgba(250,247,242,0.02) 0%, rgba(250,247,242,0.06) 40%, rgba(250,247,242,0.68) 74%, #faf7f2 100%)',
+                  }}
+                />
               </div>
             </div>
 
-            {/* Hero Editorial Copy & Primary Action */}
-            <div className="py-7 sm:py-10 lg:py-24 xl:py-28 lg:max-w-[500px] xl:max-w-[540px] flex flex-col justify-center space-y-5">
-              <div className="hero-fade-up flex items-center gap-2.5 text-[11px] font-medium uppercase tracking-[0.22em] text-[#8d6b20]">
+            {/* Hero Editorial Copy & Primary Action (Overlaps faded image edge on mobile) */}
+            <div className="relative z-10 -mt-20 sm:-mt-24 lg:mt-0 px-4 sm:px-6 lg:px-0 pb-7 sm:pb-10 lg:py-24 xl:py-28 lg:max-w-[500px] xl:max-w-[540px] flex flex-col items-center text-center lg:items-start lg:text-left justify-center space-y-3 sm:space-y-4 lg:space-y-5">
+              <div className="hero-fade-up flex items-center gap-2 text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.2em] text-[#8d6b20]">
                 <span>Modern Fashion for the Independent</span>
               </div>
 
-              <h1 className="hero-fade-up hero-delay-1 font-display text-[2.5rem] sm:text-5xl lg:text-[3.75rem] xl:text-[4.15rem] font-semibold leading-[1.03] tracking-tight text-balance text-[#1f1c18]">
+              <h1 className="hero-fade-up hero-delay-1 font-display text-[2.1rem] sm:text-[2.75rem] lg:text-[3.75rem] xl:text-[4.15rem] font-semibold leading-[1.04] tracking-tight text-balance text-[#1f1c18]">
                 <span className="bg-gradient-to-r from-[#8f6a1c] via-[#b8923a] to-[#9c7624] bg-clip-text text-transparent">
                   The Signature
                 </span>
@@ -449,12 +455,12 @@ export function Storefront({
                 <span>Handbag Collection</span>
               </h1>
 
-              <p className="hero-fade-up hero-delay-2 text-sm sm:text-base text-[#4f483e] leading-relaxed max-w-md">
-                Discover the perfect blend of elegance and everyday style. Structured silk-scarf bags crafted in classic shades with island-wide Cash on Delivery.
+              <p className="hero-fade-up hero-delay-2 text-[13px] sm:text-base text-[#4f483e] leading-relaxed max-w-sm sm:max-w-md">
+                Discover the perfect blend of elegance and everyday style. Structured silk-scarf bags with island-wide Cash on Delivery.
               </p>
 
               {/* Subtle Interactive Shade Line */}
-              <div className="hero-fade-up hero-delay-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#5e5446]">
+              <div className="hero-fade-up hero-delay-2 flex flex-wrap items-center justify-center lg:justify-start gap-x-3.5 gap-y-1.5 text-[11px] sm:text-xs text-[#5e5446]">
                 {[
                   { label: 'Black', hex: '#1a1918' },
                   { label: 'Dusty Pink', hex: '#d49aa3' },
@@ -466,7 +472,7 @@ export function Storefront({
                     className="inline-flex items-center gap-1.5 hover:text-[#121110] transition-colors group"
                   >
                     <span
-                      className="w-3 h-3 rounded-full border border-black/25 shadow-xs transition-transform duration-200 group-hover:scale-125"
+                      className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border border-black/25 shadow-xs transition-transform duration-200 group-hover:scale-125"
                       style={{ backgroundColor: shade.hex }}
                       aria-hidden="true"
                     />
@@ -475,41 +481,41 @@ export function Storefront({
                 ))}
               </div>
 
-              <div className="hero-fade-up hero-delay-3 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 pt-1">
+              <div className="hero-fade-up hero-delay-3 flex flex-row items-center justify-center lg:justify-start gap-3 sm:gap-5 pt-1 w-full lg:w-auto">
                 <a
                   href="#collection"
-                  className="btn-gold-shimmer inline-flex items-center justify-center gap-2.5 px-7 py-3.5 bg-gradient-to-r from-[#9e7825] via-[#b8923a] to-[#a6802b] text-white text-sm font-semibold tracking-[0.08em] uppercase rounded-full shadow-md shadow-[#8a661b]/25 hover:shadow-lg hover:shadow-[#8a661b]/35 hover:-translate-y-0.5 active:translate-y-0 transition-all whitespace-nowrap group"
+                  className="btn-gold-shimmer inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 bg-gradient-to-r from-[#9e7825] via-[#b8923a] to-[#a6802b] text-white text-xs sm:text-sm font-semibold tracking-[0.08em] uppercase rounded-full shadow-md shadow-[#8a661b]/25 hover:shadow-lg hover:shadow-[#8a661b]/35 hover:-translate-y-0.5 active:translate-y-0 transition-all whitespace-nowrap group"
                 >
                   <span>Shop Now</span>
-                  <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </a>
                 <a
                   href="#track"
-                  className="inline-flex items-center justify-center py-2 text-sm font-medium text-[#3b342b] hover:text-[#8f6a1c] underline underline-offset-4 decoration-[#c9a24b]/70 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center py-2 px-1 text-xs sm:text-sm font-medium text-[#3b342b] hover:text-[#8f6a1c] underline underline-offset-4 decoration-[#c9a24b]/70 transition-colors whitespace-nowrap"
                 >
                   Track an order
                 </a>
               </div>
 
               {/* Clean Trust Strip */}
-              <div className="hero-fade-up hero-delay-4 grid grid-cols-3 gap-4 pt-5 border-t border-[#e2d8c5] max-w-md">
+              <div className="hero-fade-up hero-delay-4 grid grid-cols-3 gap-3 sm:gap-4 pt-4 lg:pt-5 border-t border-[#e2d8c5] w-full max-w-sm sm:max-w-md">
                 <div>
-                  <p className="font-display text-xl sm:text-2xl font-semibold text-[#1f1c18] tabular-nums">
+                  <p className="font-display text-lg sm:text-2xl font-semibold text-[#1f1c18] tabular-nums">
                     24–48h
                   </p>
-                  <p className="text-[11px] text-[#6d6253]">Fast dispatch</p>
+                  <p className="text-[10px] sm:text-[11px] text-[#6d6253]">Fast dispatch</p>
                 </div>
                 <div>
-                  <p className="font-display text-xl sm:text-2xl font-semibold text-[#1f1c18]">
+                  <p className="font-display text-lg sm:text-2xl font-semibold text-[#1f1c18]">
                     COD
                   </p>
-                  <p className="text-[11px] text-[#6d6253]">Pay on delivery</p>
+                  <p className="text-[10px] sm:text-[11px] text-[#6d6253]">Pay on delivery</p>
                 </div>
                 <div>
-                  <p className="font-display text-xl sm:text-2xl font-semibold text-[#1f1c18] tabular-nums">
+                  <p className="font-display text-lg sm:text-2xl font-semibold text-[#1f1c18] tabular-nums">
                     25
                   </p>
-                  <p className="text-[11px] text-[#6d6253]">Districts covered</p>
+                  <p className="text-[10px] sm:text-[11px] text-[#6d6253]">Districts covered</p>
                 </div>
               </div>
             </div>
