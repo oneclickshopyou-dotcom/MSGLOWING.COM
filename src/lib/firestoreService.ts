@@ -1374,3 +1374,103 @@ export async function fetchActivityLogs(): Promise<ActivityLog[]> {
     handleFirestoreError(error, OperationType.LIST, 'activityLogs');
   }
 }
+
+export interface ClearDatabaseOptions {
+  orders: boolean;
+  customers: boolean;
+  products: boolean;
+  couriersAndRanges: boolean;
+  resetOrderCounter: boolean;
+}
+
+async function deleteDocRefsInChunks(refs: Array<ReturnType<typeof doc>>): Promise<number> {
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+    const slice = refs.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    slice.forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+  return refs.length;
+}
+
+export async function clearDatabaseData(
+  options: ClearDatabaseOptions
+): Promise<{
+  ordersDeleted: number;
+  customersDeleted: number;
+  productsDeleted: number;
+  couriersDeleted: number;
+  rangesDeleted: number;
+}> {
+  const result = {
+    ordersDeleted: 0,
+    customersDeleted: 0,
+    productsDeleted: 0,
+    couriersDeleted: 0,
+    rangesDeleted: 0,
+  };
+
+  try {
+    if (options.orders) {
+      const ordersSnap = await getDocs(collection(db, 'orders'));
+      const refs: Array<ReturnType<typeof doc>> = [];
+      ordersSnap.docs.forEach((d) => {
+        refs.push(d.ref);
+        const orderNum = String(d.data()?.orderNumber || '').trim();
+        if (orderNum) {
+          refs.push(doc(db, 'orderTracking', orderNum));
+        }
+      });
+      await deleteDocRefsInChunks(refs);
+      result.ordersDeleted = ordersSnap.size;
+    }
+
+    if (options.customers) {
+      const custSnap = await getDocs(collection(db, 'customers'));
+      await deleteDocRefsInChunks(custSnap.docs.map((d) => d.ref));
+      result.customersDeleted = custSnap.size;
+    }
+
+    if (options.products) {
+      const [prodSnap, costSnap] = await Promise.all([
+        getDocs(collection(db, 'products')),
+        getDocs(collection(db, 'productCosts')),
+      ]);
+      const refs = [...prodSnap.docs.map((d) => d.ref), ...costSnap.docs.map((d) => d.ref)];
+      await deleteDocRefsInChunks(refs);
+      result.productsDeleted = prodSnap.size;
+    }
+
+    if (options.couriersAndRanges) {
+      const [courierSnap, rangeSnap] = await Promise.all([
+        getDocs(collection(db, 'couriers')),
+        getDocs(collection(db, 'waybillRanges')),
+      ]);
+      const refs = [
+        ...courierSnap.docs.map((d) => d.ref),
+        ...rangeSnap.docs.map((d) => d.ref),
+      ];
+      await deleteDocRefsInChunks(refs);
+      result.couriersDeleted = courierSnap.size;
+      result.rangesDeleted = rangeSnap.size;
+    }
+
+    if (options.resetOrderCounter) {
+      await setDoc(doc(db, 'counters', 'orders'), {
+        next: 1001,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await logActivity(
+      'data_reset',
+      `Cleared orders:${result.ordersDeleted}, customers:${result.customersDeleted}, products:${result.productsDeleted}, couriers:${result.couriersDeleted}, ranges:${result.rangesDeleted}${options.resetOrderCounter ? ', counter->1001' : ''}`
+    );
+
+    return result;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'database_reset');
+  }
+}
+

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Trash2, Plus, Download, MessageCircle, Pencil, Check, X } from 'lucide-react';
+import { Trash2, Plus, Download, MessageCircle, Pencil, Check, X, AlertTriangle } from 'lucide-react';
 import {
   ActivityLog,
   Courier,
@@ -21,6 +21,7 @@ import {
 import {
   addCourier,
   addWaybillRange,
+  clearDatabaseData,
   deleteCourier,
   deleteStaffRole,
   deleteWaybillRange,
@@ -90,6 +91,15 @@ export function SettingsAndTeamView({
   const [ops, setOps] = useState<OperationsSettings>(opsSettings);
   const [nextNum, setNextNum] = useState(nextOrderNumber);
   const [saving, setSaving] = useState(false);
+
+  // Clear test/dummy data state (Admin only)
+  const [clearOrders, setClearOrders] = useState(true);
+  const [clearCustomers, setClearCustomers] = useState(true);
+  const [clearProducts, setClearProducts] = useState(false);
+  const [clearCouriersRanges, setClearCouriersRanges] = useState(false);
+  const [resetCounter, setResetCounter] = useState(true);
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [clearingDb, setClearingDb] = useState(false);
 
   useEffect(() => {
     setSf(storefrontSettings);
@@ -913,6 +923,130 @@ export function SettingsAndTeamView({
           </button>
         </div>
       </form>
+
+      {/* Safe Database Cleanup (Launch Fresh) */}
+      <div className="bg-white border border-rose-200 rounded-xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 shrink-0 mt-0.5">
+            <AlertTriangle className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-neutral-900">
+              Clear Test / Dummy Data (Fresh Start)
+            </h3>
+            <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">
+              Delete selected test records before launching your business. Admin/Staff logins, shop name, WhatsApp number, Facebook link, and message templates are always kept safe. Download a JSON backup above first if needed.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-neutral-200 bg-neutral-50/70 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={clearOrders}
+              onChange={(e) => setClearOrders(e.target.checked)}
+              className="w-4 h-4 accent-rose-700"
+            />
+            <span className="text-xs font-medium text-neutral-800">
+              Orders &amp; Tracking ({orders.length})
+            </span>
+          </label>
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-neutral-200 bg-neutral-50/70 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={clearCustomers}
+              onChange={(e) => setClearCustomers(e.target.checked)}
+              className="w-4 h-4 accent-rose-700"
+            />
+            <span className="text-xs font-medium text-neutral-800">
+              Saved Customers ({customers.length})
+            </span>
+          </label>
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-neutral-200 bg-neutral-50/70 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={clearProducts}
+              onChange={(e) => setClearProducts(e.target.checked)}
+              className="w-4 h-4 accent-rose-700"
+            />
+            <span className="text-xs font-medium text-neutral-800">
+              Products &amp; Stock ({products.length})
+            </span>
+          </label>
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-neutral-200 bg-neutral-50/70 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={clearCouriersRanges}
+              onChange={(e) => setClearCouriersRanges(e.target.checked)}
+              className="w-4 h-4 accent-rose-700"
+            />
+            <span className="text-xs font-medium text-neutral-800">
+              Couriers ({couriers.length}) &amp; Waybill Ranges ({waybillRanges.length})
+            </span>
+          </label>
+          <label className="flex items-center gap-2.5 p-3 rounded-lg border border-neutral-200 bg-neutral-50/70 cursor-pointer sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={resetCounter}
+              onChange={(e) => setResetCounter(e.target.checked)}
+              className="w-4 h-4 accent-rose-700"
+            />
+            <span className="text-xs font-medium text-neutral-800">
+              Reset next order number back to 1001
+            </span>
+          </label>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+          <input
+            type="text"
+            value={clearConfirmText}
+            onChange={(e) => setClearConfirmText(e.target.value)}
+            placeholder="Type CLEAR to confirm"
+            aria-label="Type CLEAR to confirm database reset"
+            className="w-full sm:w-56 px-3.5 py-2 text-sm font-mono uppercase border border-rose-300 rounded-lg focus:outline-none focus:border-rose-700"
+          />
+          <button
+            type="button"
+            disabled={
+              clearingDb ||
+              clearConfirmText.trim().toUpperCase() !== 'CLEAR' ||
+              (!clearOrders &&
+                !clearCustomers &&
+                !clearProducts &&
+                !clearCouriersRanges &&
+                !resetCounter)
+            }
+            onClick={async () => {
+              setClearingDb(true);
+              try {
+                const res = await clearDatabaseData({
+                  orders: clearOrders,
+                  customers: clearCustomers,
+                  products: clearProducts,
+                  couriersAndRanges: clearCouriersRanges,
+                  resetOrderCounter: resetCounter,
+                });
+                setClearConfirmText('');
+                await onRefresh();
+                onNotify(
+                  `Cleared: ${res.ordersDeleted} orders, ${res.customersDeleted} customers, ${res.productsDeleted} products, ${res.couriersDeleted} couriers, ${res.rangesDeleted} ranges.`,
+                  'success'
+                );
+              } catch (error) {
+                onNotify(extractFriendlyErrorMessage(error), 'error');
+              } finally {
+                setClearingDb(false);
+              }
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-rose-700 text-white text-xs font-semibold rounded-lg hover:bg-rose-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>{clearingDb ? 'Clearing...' : 'Clear Selected Data'}</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
