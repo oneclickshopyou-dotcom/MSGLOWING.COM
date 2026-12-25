@@ -74,6 +74,20 @@ export function buildWhatsAppUrl(phone: string, text: string): string {
   return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
 }
 
+export function toTextLkPhone(phone: string): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (/^947\d{8}$/.test(digits)) return digits;
+  if (/^07\d{8}$/.test(digits)) return `94${digits.slice(1)}`;
+  if (/^7\d{8}$/.test(digits)) return `94${digits}`;
+  return '';
+}
+
+export function buildSmsUrl(phone: string, text: string): string {
+  const clean = toTextLkPhone(phone) || toWhatsAppNumber(phone);
+  if (!clean) return '#';
+  return `sms:+${clean}?body=${encodeURIComponent(text)}`;
+}
+
 export function safeUrl(url: string): string {
   const trimmed = (url || '').trim();
   if (trimmed.startsWith('https://')) {

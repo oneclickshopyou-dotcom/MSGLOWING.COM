@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Copy, CheckCircle2, FileSpreadsheet, MessageCircle } from 'lucide-react';
+import { Download, Copy, CheckCircle2, FileSpreadsheet, MessageCircle, MessageSquare } from 'lucide-react';
 import { OperationsSettings, Order, ORDER_STATUS_META, OrderStatus } from '../../types';
 import {
   buildWhatsAppUrl,
@@ -13,12 +13,15 @@ import { exportCourierExcel, ordersToCourierTSV } from '../../utils/excelExport'
 import { bulkTransitionOrders } from '../../lib/firestoreService';
 import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
 import { WhatsAppListView } from './WhatsAppListView';
+import { SmsBulkView } from './SmsBulkView';
 
 interface CourierExportViewProps {
   orders: Order[];
   opsSettings: OperationsSettings;
   shopName: string;
-  initialMode?: 'excel' | 'whatsapp';
+  isAdmin?: boolean;
+  onOpenSettings?: () => void;
+  initialMode?: 'excel' | 'whatsapp' | 'sms';
   onNotify: (text: string, tone: 'success' | 'error' | 'info') => void;
 }
 
@@ -26,10 +29,12 @@ export function CourierExportView({
   orders,
   opsSettings,
   shopName,
+  isAdmin = false,
+  onOpenSettings = () => undefined,
   initialMode = 'excel',
   onNotify,
 }: CourierExportViewProps) {
-  const [subMode, setSubMode] = useState<'excel' | 'whatsapp'>(initialMode);
+  const [subMode, setSubMode] = useState<'excel' | 'whatsapp' | 'sms'>(initialMode);
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('ready');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [dateFrom, setDateFrom] = useState('');
@@ -185,20 +190,26 @@ export function CourierExportView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-neutral-900">
-            {subMode === 'excel' ? 'Courier Export' : 'Bulk WhatsApp List'}
+            {subMode === 'excel'
+              ? 'Courier Export'
+              : subMode === 'whatsapp'
+                ? 'Bulk WhatsApp List'
+                : 'Bulk SMS (Text.lk)'}
           </h2>
           <p className="text-sm text-neutral-500 mt-1">
             {subMode === 'excel'
               ? 'Export ready orders in Sri Lankan courier Excel format (includes District sheet) or copy rows straight into your courier portal.'
-              : 'Send Confirm, Ready + Waybill, Dispatched, and Tracking messages to customers one-by-one or copy the full list.'}
+              : subMode === 'whatsapp'
+                ? 'Send Confirm, Ready + Waybill, Dispatched, and Tracking messages to customers one-by-one or copy the full list.'
+                : 'Send individual or bulk SMS updates to Ready orders via Text.lk without removing WhatsApp.'}
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-neutral-100 rounded-lg self-start shrink-0">
+        <div className="inline-flex items-center gap-1 p-1 bg-neutral-100 rounded-lg self-start shrink-0 overflow-x-auto max-w-full">
           <button
             type="button"
             onClick={() => setSubMode('excel')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
               subMode === 'excel'
                 ? 'bg-white text-neutral-900 shadow-sm'
                 : 'text-neutral-600 hover:text-neutral-900'
@@ -210,14 +221,26 @@ export function CourierExportView({
           <button
             type="button"
             onClick={() => setSubMode('whatsapp')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
               subMode === 'whatsapp'
                 ? 'bg-white text-neutral-900 shadow-sm'
                 : 'text-neutral-600 hover:text-neutral-900'
             }`}
           >
             <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-            <span>WhatsApp List</span>
+            <span>WhatsApp</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('sms')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
+              subMode === 'sms'
+                ? 'bg-white text-neutral-900 shadow-sm'
+                : 'text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-sky-600" />
+            <span>Bulk SMS</span>
           </button>
         </div>
       </div>
@@ -227,6 +250,15 @@ export function CourierExportView({
           orders={orders}
           opsSettings={opsSettings}
           shopName={shopName}
+          onNotify={onNotify}
+        />
+      ) : subMode === 'sms' ? (
+        <SmsBulkView
+          orders={orders}
+          opsSettings={opsSettings}
+          shopName={shopName}
+          isAdmin={isAdmin}
+          onOpenSettings={onOpenSettings}
           onNotify={onNotify}
         />
       ) : (

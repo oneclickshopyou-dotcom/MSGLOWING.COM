@@ -153,6 +153,13 @@ export interface OperationsSettings {
   confirmTemplate: string;
   dispatchTemplate: string;
   deliveredTemplate: string;
+  smsEnabled?: boolean;
+  smsProxyUrl?: string;
+  smsSenderId?: string;
+  smsConfirmTemplate?: string;
+  smsReadyTemplate?: string;
+  smsDispatchTemplate?: string;
+  smsDeliveredTemplate?: string;
   updatedAt?: unknown;
 }
 
@@ -264,6 +271,17 @@ export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
     'Hi {name}, your order {order_number} has been dispatched via {courier}. Waybill: {waybill}. Total COD: Rs {cod}. - {shop}',
   deliveredTemplate:
     'Hi {name}, thank you for shopping with {shop}! Your order {order_number} has been delivered. Hope you love your bag!',
+  smsEnabled: false,
+  smsProxyUrl: '',
+  smsSenderId: 'TextLKDemo',
+  smsConfirmTemplate:
+    '{shop}: Order {order_number} confirmed. COD Rs {cod}. We are preparing your parcel. Thank you!',
+  smsReadyTemplate:
+    '{shop}: Order {order_number} ready via {courier}. WB: {waybill}. COD Rs {cod}. Thank you!',
+  smsDispatchTemplate:
+    '{shop}: Order {order_number} dispatched via {courier}. WB: {waybill}. COD Rs {cod}.',
+  smsDeliveredTemplate:
+    '{shop}: Order {order_number} delivered. Thank you for shopping with us!',
 };
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'oneclickshopyou@gmail.com';

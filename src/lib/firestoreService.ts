@@ -1332,6 +1332,8 @@ export async function saveOperationsSettings(
 ): Promise<void> {
   try {
     const batch = writeBatch(db);
+    const cleanProxyUrl = (data.smsProxyUrl || '').trim();
+    const safeProxyUrl = cleanProxyUrl.startsWith('https://') ? cleanProxyUrl.slice(0, 250) : '';
     batch.set(doc(db, 'settings', 'operations'), {
       orderPrefix: data.orderPrefix.trim().slice(0, 12),
       defaultCourier: data.defaultCourier.trim().slice(0, 80),
@@ -1340,6 +1342,13 @@ export async function saveOperationsSettings(
       confirmTemplate: data.confirmTemplate.trim().slice(0, 600),
       dispatchTemplate: data.dispatchTemplate.trim().slice(0, 600),
       deliveredTemplate: data.deliveredTemplate.trim().slice(0, 600),
+      smsEnabled: Boolean(data.smsEnabled),
+      smsProxyUrl: safeProxyUrl,
+      smsSenderId: (data.smsSenderId || 'TextLKDemo').trim().slice(0, 11),
+      smsConfirmTemplate: (data.smsConfirmTemplate || DEFAULT_OPERATIONS_SETTINGS.smsConfirmTemplate || '').trim().slice(0, 320),
+      smsReadyTemplate: (data.smsReadyTemplate || DEFAULT_OPERATIONS_SETTINGS.smsReadyTemplate || '').trim().slice(0, 320),
+      smsDispatchTemplate: (data.smsDispatchTemplate || DEFAULT_OPERATIONS_SETTINGS.smsDispatchTemplate || '').trim().slice(0, 320),
+      smsDeliveredTemplate: (data.smsDeliveredTemplate || DEFAULT_OPERATIONS_SETTINGS.smsDeliveredTemplate || '').trim().slice(0, 320),
       updatedAt: serverTimestamp(),
     });
     if (typeof nextOrderNumber === 'number' && Number.isFinite(nextOrderNumber) && nextOrderNumber >= 1) {

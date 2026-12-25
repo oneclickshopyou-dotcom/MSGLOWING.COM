@@ -126,7 +126,7 @@ export function AdminPortal({
   const [checkingRole, setCheckingRole] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
-  const [exportSubMode, setExportSubMode] = useState<'excel' | 'whatsapp'>('excel');
+  const [exportSubMode, setExportSubMode] = useState<'excel' | 'whatsapp' | 'sms'>('excel');
   const [packingScope, setPackingScope] = useState<'pending' | 'new_and_pending' | 'ready'>('pending');
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -1796,6 +1796,8 @@ export function AdminPortal({
               orders={orders}
               opsSettings={opsSettings}
               shopName={storefrontSettings.shopName}
+              isAdmin={isAdmin}
+              onOpenSettings={() => setTab('settings')}
               initialMode={exportSubMode}
               onNotify={onNotify}
             />

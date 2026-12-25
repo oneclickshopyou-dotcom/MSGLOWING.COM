@@ -264,7 +264,9 @@ service cloud.firestore {
         d.keys().hasOnly([
           'orderPrefix', 'defaultCourier', 'defaultCourierCharge',
           'defaultExtraCharge', 'confirmTemplate', 'dispatchTemplate',
-          'deliveredTemplate', 'updatedAt'
+          'deliveredTemplate', 'smsEnabled', 'smsProxyUrl', 'smsSenderId',
+          'smsConfirmTemplate', 'smsReadyTemplate', 'smsDispatchTemplate',
+          'smsDeliveredTemplate', 'updatedAt'
         ]) &&
         d.orderPrefix is string && d.orderPrefix.size() <= 12 &&
         d.defaultCourier is string && d.defaultCourier.size() <= 80 &&
@@ -273,6 +275,13 @@ service cloud.firestore {
         d.confirmTemplate is string && d.confirmTemplate.size() <= 600 &&
         d.dispatchTemplate is string && d.dispatchTemplate.size() <= 600 &&
         d.deliveredTemplate is string && d.deliveredTemplate.size() <= 600 &&
+        (!('smsEnabled' in d) || d.smsEnabled is bool) &&
+        (!('smsProxyUrl' in d) || (d.smsProxyUrl is string && d.smsProxyUrl.size() <= 250 && (d.smsProxyUrl == '' || d.smsProxyUrl.matches('^https://.*')))) &&
+        (!('smsSenderId' in d) || (d.smsSenderId is string && d.smsSenderId.size() <= 11)) &&
+        (!('smsConfirmTemplate' in d) || (d.smsConfirmTemplate is string && d.smsConfirmTemplate.size() <= 320)) &&
+        (!('smsReadyTemplate' in d) || (d.smsReadyTemplate is string && d.smsReadyTemplate.size() <= 320)) &&
+        (!('smsDispatchTemplate' in d) || (d.smsDispatchTemplate is string && d.smsDispatchTemplate.size() <= 320)) &&
+        (!('smsDeliveredTemplate' in d) || (d.smsDeliveredTemplate is string && d.smsDeliveredTemplate.size() <= 320)) &&
         d.updatedAt is timestamp;
     }
 

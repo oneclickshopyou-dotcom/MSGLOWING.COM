@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   X,
   MessageCircle,
+  MessageSquare,
   Copy,
   CheckCircle2,
   Truck,
@@ -12,6 +13,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import {
+  DEFAULT_OPERATIONS_SETTINGS,
   OperationsSettings,
   ORDER_STATUS_META,
   Order,
@@ -19,6 +21,7 @@ import {
   WaybillRange,
 } from '../../types';
 import {
+  buildSmsUrl,
   buildWhatsAppUrl,
   computeNextAvailableWaybill,
   computeNextWaybillFromOrders,
@@ -28,6 +31,7 @@ import {
   formatRs,
   getColorSwatchHex,
 } from '../../utils/formatters';
+import { isValidSmsProxyUrl, sendSmsViaProxy } from '../../lib/smsService';
 import { singleOrderToCourierText } from '../../utils/excelExport';
 import {
   approveCustomerOrder,
@@ -68,6 +72,7 @@ export function OrderDetailPanel({
   onNotify,
 }: OrderDetailPanelProps) {
   const [busy, setBusy] = useState(false);
+  const [sendingSms, setSendingSms] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [quickWaybill, setQuickWaybill] = useState('');
   const [quickCourier, setQuickCourier] = useState('');
@@ -239,6 +244,46 @@ export function OrderDetailPanel({
       onNotify(extractFriendlyErrorMessage(error), 'error');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSendSms(kind: 'confirm' | 'ready' | 'dispatch' | 'delivered') {
+    if (!order) return;
+    const rawTpl =
+      kind === 'confirm'
+        ? opsSettings.smsConfirmTemplate || DEFAULT_OPERATIONS_SETTINGS.smsConfirmTemplate || ''
+        : kind === 'ready'
+          ? opsSettings.smsReadyTemplate || DEFAULT_OPERATIONS_SETTINGS.smsReadyTemplate || ''
+          : kind === 'dispatch'
+            ? opsSettings.smsDispatchTemplate || DEFAULT_OPERATIONS_SETTINGS.smsDispatchTemplate || ''
+            : opsSettings.smsDeliveredTemplate || DEFAULT_OPERATIONS_SETTINGS.smsDeliveredTemplate || '';
+    const message = fillWhatsAppTemplate(rawTpl, templateVars);
+    const proxyUrl = (opsSettings.smsProxyUrl || '').trim();
+    const senderId = (opsSettings.smsSenderId || 'TextLKDemo').trim() || 'TextLKDemo';
+
+    if (!isValidSmsProxyUrl(proxyUrl) || opsSettings.smsEnabled === false) {
+      // Fallback gracefully to the phone's built-in SMS composer
+      window.location.href = buildSmsUrl(order.receiverPhone, message);
+      onNotify('Opening phone SMS app (configure Text.lk Proxy URL in Settings for instant send).', 'info');
+      return;
+    }
+
+    setSendingSms(kind);
+    try {
+      const res = await sendSmsViaProxy({
+        proxyUrl,
+        senderId,
+        messages: [{ orderId: order.id, recipient: order.receiverPhone, message }],
+      });
+      if (res.sentCount > 0) {
+        onNotify(`SMS sent to ${order.receiverName} via ${senderId}.`, 'success');
+      } else {
+        onNotify(res.results[0]?.error || 'SMS send failed.', 'error');
+      }
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'SMS send failed.', 'error');
+    } finally {
+      setSendingSms(null);
     }
   }
 
@@ -658,6 +703,43 @@ export function OrderDetailPanel({
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>Delivered</span>
               </a>
+            </div>
+          </div>
+
+          {/* SMS Messages (Text.lk / Phone fallback) */}
+          <div className="space-y-2 border-t border-neutral-200 pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-neutral-500">SMS Updates</h3>
+              <span className="text-[10px] text-neutral-400">
+                {isValidSmsProxyUrl(opsSettings.smsProxyUrl || '') && opsSettings.smsEnabled !== false
+                  ? `Text.lk · ${opsSettings.smsSenderId || 'TextLKDemo'}`
+                  : 'Phone SMS'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                [
+                  ['confirm', 'Confirm'],
+                  ['ready', 'Ready / WB'],
+                  ['dispatch', 'Dispatched'],
+                  ['delivered', 'Delivered'],
+                ] as const
+              ).map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  disabled={sendingSms !== null}
+                  onClick={() => handleSendSms(kind)}
+                  className={`py-2 px-2 border rounded-lg text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                    kind === 'ready'
+                      ? 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                      : 'border-neutral-300 text-neutral-800 hover:bg-neutral-50'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>{sendingSms === kind ? '...' : label}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

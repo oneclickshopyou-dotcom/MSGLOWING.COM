@@ -957,6 +957,122 @@ export function SettingsAndTeamView({
           </div>
         </div>
 
+        {/* SMS Gateway (Text.lk) Settings */}
+        <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-neutral-900">SMS Gateway (Text.lk)</h3>
+              <p className="text-xs text-neutral-500 mt-0.5">
+                Keep your Text.lk API token strictly inside your Cloudflare Worker secret — never paste API tokens here.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-800 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={Boolean(ops.smsEnabled)}
+                onChange={(e) => setOps({ ...ops, smsEnabled: e.target.checked })}
+                className="w-4 h-4 accent-sky-700"
+              />
+              <span>Enable Gateway SMS</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-neutral-600 mb-1">
+                HTTPS SMS Proxy URL (Cloudflare Worker)
+              </label>
+              <input
+                type="url"
+                value={ops.smsProxyUrl || ''}
+                onChange={(e) => setOps({ ...ops, smsProxyUrl: e.target.value })}
+                placeholder="https://ms-glowing-sms.your-name.workers.dev"
+                className="w-full px-3 py-2 text-sm font-mono border border-neutral-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-600 mb-1">
+                Sender ID (max 11 chars)
+              </label>
+              <input
+                type="text"
+                maxLength={11}
+                value={ops.smsSenderId || 'TextLKDemo'}
+                onChange={(e) => setOps({ ...ops, smsSenderId: e.target.value })}
+                placeholder="TextLKDemo"
+                className="w-full px-3 py-2 text-sm font-mono border border-neutral-300 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-neutral-500">
+            SMS templates (keep under 160 characters to use just 1 SMS credit). Placeholders: {'{name}'}, {'{order_number}'}, {'{waybill}'}, {'{courier}'}, {'{cod}'}, {'{shop}'}
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-medium text-neutral-600">SMS · Confirm Order</label>
+                <span className="text-[11px] text-neutral-400 tabular-nums">
+                  {(ops.smsConfirmTemplate || '').length}/160
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                maxLength={320}
+                value={ops.smsConfirmTemplate || ''}
+                onChange={(e) => setOps({ ...ops, smsConfirmTemplate: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-medium text-neutral-600">SMS · Ready + Waybill</label>
+                <span className="text-[11px] text-neutral-400 tabular-nums">
+                  {(ops.smsReadyTemplate || '').length}/160
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                maxLength={320}
+                value={ops.smsReadyTemplate || ''}
+                onChange={(e) => setOps({ ...ops, smsReadyTemplate: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-medium text-neutral-600">SMS · Dispatched</label>
+                <span className="text-[11px] text-neutral-400 tabular-nums">
+                  {(ops.smsDispatchTemplate || '').length}/160
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                maxLength={320}
+                value={ops.smsDispatchTemplate || ''}
+                onChange={(e) => setOps({ ...ops, smsDispatchTemplate: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-xs font-medium text-neutral-600">SMS · Delivered</label>
+                <span className="text-[11px] text-neutral-400 tabular-nums">
+                  {(ops.smsDeliveredTemplate || '').length}/160
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                maxLength={320}
+                value={ops.smsDeliveredTemplate || ''}
+                onChange={(e) => setOps({ ...ops, smsDeliveredTemplate: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+
         <div className="flex justify-end">
           <button
             type="submit"
